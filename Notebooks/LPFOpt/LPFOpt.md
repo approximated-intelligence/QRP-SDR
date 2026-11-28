@@ -5,8 +5,34 @@ import matplotlib.pyplot as plt
 
 # Standard E12 & E24 Reihen (JLCPCB Basic C0G/NP0 Kondensatoren & Wirewound Induktivitäten)
 E12 = np.array([1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2])
-E24 = np.array([1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0,
-                3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1])
+E24 = np.array(
+    [
+        1.0,
+        1.1,
+        1.2,
+        1.3,
+        1.5,
+        1.6,
+        1.8,
+        2.0,
+        2.2,
+        2.4,
+        2.7,
+        3.0,
+        3.3,
+        3.6,
+        3.9,
+        4.3,
+        4.7,
+        5.1,
+        5.6,
+        6.2,
+        6.8,
+        7.5,
+        8.2,
+        9.1,
+    ]
+)
 
 CAP_POOL = np.concatenate([E24 * d for d in [1e-12, 10e-12, 100e-12, 1e-9]])
 CAP_POOL = CAP_POOL[(CAP_POOL >= 4.7e-12) & (CAP_POOL <= 3300e-12)]
@@ -14,46 +40,59 @@ CAP_POOL = CAP_POOL[(CAP_POOL >= 4.7e-12) & (CAP_POOL <= 3300e-12)]
 IND_POOL = np.concatenate([E12 * d for d in [10e-9, 100e-9, 1e-6]])
 IND_POOL = IND_POOL[(IND_POOL >= 47e-9) & (IND_POOL <= 2200e-9)]
 
+
 # --- ABCD-Zweitor-Bausteine ---
 def abcd_shunt_c(C, w, Q_c=1000.0):
     Y = 1j * w * C + (w * C / Q_c)
     return np.array([[1.0, 0.0], [Y, 1.0]], dtype=complex)
 
+
 def abcd_series_l(L, w, Q_l=60.0):
     Z = (w * L / Q_l) + 1j * w * L
     return np.array([[1.0, Z], [0.0, 1.0]], dtype=complex)
+
 
 def abcd_notch_lc(L, C, w, Q_l=60.0):
     Z_l = (w * L / Q_l) + 1j * w * L
     Z = 1.0 / (1.0 / Z_l + 1j * w * C)
     return np.array([[1.0, Z], [0.0, 1.0]], dtype=complex)
 
+
 def eval_abcd(M, Zs=50.0, Zl=50.0):
     A, B, C, D = M.item((0, 0)), M.item((0, 1)), M.item((1, 0)), M.item((1, 1))
     denom = A * Zl + B + C * Zs * Zl + D * Zs
-    s21 = float(10.0 * np.log10(4.0 * Zs * Zl / (np.abs(denom)**2) + 1e-18))
+    s21 = float(10.0 * np.log10(4.0 * Zs * Zl / (np.abs(denom) ** 2) + 1e-18))
     Zin = (A * Zl + B) / (C * Zl + D)
     s11 = float(20.0 * np.log10(np.abs((Zin - Zs) / (Zin + Zs)) + 1e-18))
     return s21, s11
+
 
 # --- Topologie-Definitionen ---
 def cascade_topology(topo, x, w, Q_l):
     if topo == "LMatch_WB2CBA":
         cm, lm, c1, l2, c3, l4, c5 = x
-        return (abcd_shunt_c(cm, w) @ abcd_series_l(lm, w, Q_l) @
-                abcd_shunt_c(c1, w) @ abcd_series_l(l2, w, Q_l) @
-                abcd_shunt_c(c3, w) @ abcd_series_l(l4, w, Q_l) @
-                abcd_shunt_c(c5, w))
+        return (
+            abcd_shunt_c(cm, w)
+            @ abcd_series_l(lm, w, Q_l)
+            @ abcd_shunt_c(c1, w)
+            @ abcd_series_l(l2, w, Q_l)
+            @ abcd_shunt_c(c3, w)
+            @ abcd_series_l(l4, w, Q_l)
+            @ abcd_shunt_c(c5, w)
+        )
     elif topo == "JA2GQP":
         c1, l1, c2, c3, l2, c4, c5 = x
-        return (abcd_shunt_c(c1, w) @ abcd_notch_lc(l1, c2, w, Q_l) @
-                abcd_shunt_c(c3, w) @ abcd_notch_lc(l2, c4, w, Q_l) @
-                abcd_shunt_c(c5, w))
+        return (
+            abcd_shunt_c(c1, w)
+            @ abcd_notch_lc(l1, c2, w, Q_l)
+            @ abcd_shunt_c(c3, w)
+            @ abcd_notch_lc(l2, c4, w, Q_l)
+            @ abcd_shunt_c(c5, w)
+        )
     elif topo == "4Element":
         # 4-Element Notch LPF: C1 -> (L2 || C2) -> C3 (Notch bei 2*f0!)
         c1, l2, c2, c3 = x
-        return (abcd_shunt_c(c1, w) @ abcd_notch_lc(l2, c2, w, Q_l) @
-                abcd_shunt_c(c3, w))
+        return abcd_shunt_c(c1, w) @ abcd_notch_lc(l2, c2, w, Q_l) @ abcd_shunt_c(c3, w)
     raise ValueError(f"Unbekannte Topologie: {topo}")
 
 
@@ -78,8 +117,19 @@ TOPO_SPECS = {
     },
 }
 
-def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0, -46.0),
-                       Q_l=60.0, fcc_limit=-43.0, max_caps_per_node=2, reel_penalty=0.35, max_reels=None):
+
+def solve_topology_mip(
+    topo,
+    f0,
+    Zs=50.0,
+    Zl=50.0,
+    harm_dbc=(-17.6, -31.1, -43.0, -46.0),
+    Q_l=60.0,
+    fcc_limit=-43.0,
+    max_caps_per_node=2,
+    reel_penalty=0.35,
+    max_reels=None,
+):
     spec = TOPO_SPECS[topo]
     names, is_ind = spec["names"], spec["is_ind"]
     n_comp = len(is_ind)
@@ -88,7 +138,12 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
     x_init = np.array(spec["seed"]) * scale
 
     lo_b = np.array([IND_POOL.min() if ind else CAP_POOL.min() for ind in is_ind])
-    hi_b = np.array([IND_POOL.max() if ind else (max_caps_per_node * CAP_POOL.max()) for ind in is_ind])
+    hi_b = np.array(
+        [
+            IND_POOL.max() if ind else (max_caps_per_node * CAP_POOL.max())
+            for ind in is_ind
+        ]
+    )
     x_init = np.clip(x_init, lo_b * 1.05, hi_b * 0.95)
 
     w0 = 2.0 * np.pi * f0
@@ -119,35 +174,51 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
         return np.exp(u)
 
     if max_reels == 1 and len(ind_indices) > 1:
-        l_geom = float(np.prod([x_init.item(i) for i in ind_indices]) ** (1.0 / len(ind_indices)))
-        u0 = np.log([l_geom] + [x_init.item(i) for i, ind in enumerate(is_ind) if not ind])
+        l_geom = float(
+            np.prod([x_init.item(i) for i in ind_indices]) ** (1.0 / len(ind_indices))
+        )
+        u0 = np.log(
+            [l_geom] + [x_init.item(i) for i, ind in enumerate(is_ind) if not ind]
+        )
     else:
         u0 = np.log(x_init)
 
     def obj_nlp(u):
         x = unpack_u(u)
-        bound_pen = np.sum(np.maximum(0.0, lo_b - x) / lo_b + np.maximum(0.0, x - hi_b) / hi_b)**2 * 5000.0
+        bound_pen = (
+            np.sum(np.maximum(0.0, lo_b - x) / lo_b + np.maximum(0.0, x - hi_b) / hi_b)
+            ** 2
+            * 5000.0
+        )
         x_c = np.clip(x, lo_b, hi_b)
         s21, s11, min_m = eval_net(x_c)
         _, s11_lo = eval_abcd(cascade_topology(topo, x_c, w_lo, Q_l), Zs, Zl)
         _, s11_hi = eval_abcd(cascade_topology(topo, x_c, w_hi, Q_l), Zs, Zl)
-        pen = (bound_pen +
-               max(0.0, target_margin - min_m)**2 * 40.0 +
-               max(0.0, -0.40 - s21)**2 * 300.0 +
-               max(0.0, s11 + 25.0)**2 * 30.0 +
-               max(0.0, s11_lo + 22.0)**2 * 15.0 +
-               max(0.0, s11_hi + 22.0)**2 * 15.0)
+        pen = (
+            bound_pen
+            + max(0.0, target_margin - min_m) ** 2 * 40.0
+            + max(0.0, -0.40 - s21) ** 2 * 300.0
+            + max(0.0, s11 + 25.0) ** 2 * 30.0
+            + max(0.0, s11_lo + 22.0) ** 2 * 15.0
+            + max(0.0, s11_hi + 22.0) ** 2 * 15.0
+        )
         if topo == "JA2GQP":
             f_n1 = 1.0 / (2.0 * np.pi * np.sqrt(x_c.item(1) * x_c.item(2)))
             f_n2 = 1.0 / (2.0 * np.pi * np.sqrt(x_c.item(4) * x_c.item(5)))
-            pen += ((f_n1 - 2 * f0) / f0)**2 * 400.0 + ((f_n2 - 3 * f0) / f0)**2 * 400.0
+            pen += ((f_n1 - 2 * f0) / f0) ** 2 * 400.0 + (
+                (f_n2 - 3 * f0) / f0
+            ) ** 2 * 400.0
         elif topo == "4Element":
             f_n1 = 1.0 / (2.0 * np.pi * np.sqrt(x_c.item(1) * x_c.item(2)))
-            pen += ((f_n1 - 2 * f0) / f0)**2 * 400.0
+            pen += ((f_n1 - 2 * f0) / f0) ** 2 * 400.0
         return float(2.0 * max(s11, -30.0) + pen)
 
-    res_nlp = minimize(obj_nlp, u0, method="Nelder-Mead",
-                       options={"maxiter": 6000, "xatol": 1e-5, "fatol": 1e-4})
+    res_nlp = minimize(
+        obj_nlp,
+        u0,
+        method="Nelder-Mead",
+        options={"maxiter": 6000, "xatol": 1e-5, "fatol": 1e-4},
+    )
     x_star = np.clip(unpack_u(res_nlp.x), lo_b, hi_b)
     s21_real, s11_real, m_real = eval_net(x_star)
 
@@ -165,14 +236,16 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
 
     # Diskrete Knoten-Kandidaten (1x E24 oder 2x E24 parallel)
     cap_cands = list(CAP_POOL)
-    cap_labels = [f"{c*1e12:.1f}p" for c in CAP_POOL]
+    cap_labels = [f"{c * 1e12:.1f}p" for c in CAP_POOL]
     if max_caps_per_node >= 2:
         for idx1 in range(len(CAP_POOL)):
             for idx2 in range(idx1, len(CAP_POOL)):
                 c_sum = CAP_POOL.item(idx1) + CAP_POOL.item(idx2)
                 if c_sum <= max_caps_per_node * CAP_POOL.max():
                     cap_cands.append(c_sum)
-                    cap_labels.append(f"{CAP_POOL.item(idx1)*1e12:.1f}p+{CAP_POOL.item(idx2)*1e12:.1f}p")
+                    cap_labels.append(
+                        f"{CAP_POOL.item(idx1) * 1e12:.1f}p+{CAP_POOL.item(idx2) * 1e12:.1f}p"
+                    )
     CAP_NODE_POOL = np.array(cap_cands)
 
     Nc, Nl = len(CAP_NODE_POOL), len(IND_POOL)
@@ -202,14 +275,23 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
     c_obj = np.zeros(n_vars)
     for i, (ind, target) in enumerate(zip(is_ind, x_star)):
         pool = IND_POOL if ind else CAP_NODE_POOL
-        par_pen = np.array([0.0 if ind else (0.04 if "+" in cap_labels[k] else 0.0) for k in range(len(pool))])
+        par_pen = np.array(
+            [
+                0.0 if ind else (0.04 if "+" in cap_labels[k] else 0.0)
+                for k in range(len(pool))
+            ]
+        )
         w_dev = 1.5 if ind else 1.0
-        c_obj[offsets[i]:offsets[i] + len(pool)] = w_dev * np.abs(np.log(pool / target)) + par_pen
-    c_obj[idx_u:idx_u + Nl] = reel_penalty
+        c_obj[offsets[i] : offsets[i] + len(pool)] = (
+            w_dev * np.abs(np.log(pool / target)) + par_pen
+        )
+    c_obj[idx_u : idx_u + Nl] = reel_penalty
     c_obj[idx_s11] = 20.0
     c_obj[idx_sm] = 15.0
     for j in range(len(notch_pairs)):
-        c_obj[idx_notch_slack + j] = 250.0  # Notch-Abweichung stark bestrafen, aber niemals infeasible!
+        c_obj[idx_notch_slack + j] = (
+            250.0  # Notch-Abweichung stark bestrafen, aber niemals infeasible!
+        )
 
     rows, lb, ub = [], [], []
 
@@ -217,7 +299,7 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
     for i, ind in enumerate(is_ind):
         pool = IND_POOL if ind else CAP_NODE_POOL
         r = np.zeros(n_vars)
-        r[offsets[i]:offsets[i] + len(pool)] = 1.0
+        r[offsets[i] : offsets[i] + len(pool)] = 1.0
         rows.append(r)
         lb.append(1.0)
         ub.append(1.0)
@@ -236,7 +318,7 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
     # (C) Optional max_reels: 1 <= sum(u_reel) <= max_reels
     if max_reels is not None:
         r = np.zeros(n_vars)
-        r[idx_u:idx_u + Nl] = 1.0
+        r[idx_u : idx_u + Nl] = 1.0
         rows.append(r)
         lb.append(1.0)
         ub.append(float(max_reels))
@@ -245,36 +327,49 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
     for j, (idx_l, idx_c, f_n) in enumerate(notch_pairs):
         log_lc_target = -2.0 * np.log(2.0 * np.pi * f_n)
         r1 = np.zeros(n_vars)
-        r1[offsets[idx_l]:offsets[idx_l] + Nl] = np.log(IND_POOL)
-        r1[offsets[idx_c]:offsets[idx_c] + Nc] = np.log(CAP_NODE_POOL)
+        r1[offsets[idx_l] : offsets[idx_l] + Nl] = np.log(IND_POOL)
+        r1[offsets[idx_c] : offsets[idx_c] + Nc] = np.log(CAP_NODE_POOL)
         r1[idx_notch_slack + j] = -1.0
-        rows.append(r1); lb.append(-np.inf); ub.append(log_lc_target)
+        rows.append(r1)
+        lb.append(-np.inf)
+        ub.append(log_lc_target)
 
         r2 = np.zeros(n_vars)
-        r2[offsets[idx_l]:offsets[idx_l] + Nl] = -np.log(IND_POOL)
-        r2[offsets[idx_c]:offsets[idx_c] + Nc] = -np.log(CAP_NODE_POOL)
+        r2[offsets[idx_l] : offsets[idx_l] + Nl] = -np.log(IND_POOL)
+        r2[offsets[idx_c] : offsets[idx_c] + Nc] = -np.log(CAP_NODE_POOL)
         r2[idx_notch_slack + j] = -1.0
-        rows.append(r2); lb.append(-np.inf); ub.append(-log_lc_target)
+        rows.append(r2)
+        lb.append(-np.inf)
+        ub.append(-log_lc_target)
 
     # (E) Log-Space RF S11-Sensitivität mit Soft-Slack
     r_s11 = np.zeros(n_vars)
     for i, (ind, u0_i) in enumerate(zip(is_ind, u_star)):
         pool = IND_POOL if ind else CAP_NODE_POOL
-        r_s11[offsets[i]:offsets[i] + len(pool)] = J_s11.item(i) * (np.log(pool) - u0_i)
+        r_s11[offsets[i] : offsets[i] + len(pool)] = J_s11.item(i) * (
+            np.log(pool) - u0_i
+        )
     r_s11[idx_s11] = -1.0
-    rows.append(r_s11); lb.append(-np.inf); ub.append(-22.0 - s11_real)
+    rows.append(r_s11)
+    lb.append(-np.inf)
+    ub.append(-22.0 - s11_real)
 
     # (F) Log-Space RF FCC-Margin-Sensitivität mit Soft-Slack
     r_m = np.zeros(n_vars)
     for i, (ind, u0_i) in enumerate(zip(is_ind, u_star)):
         pool = IND_POOL if ind else CAP_NODE_POOL
-        r_m[offsets[i]:offsets[i] + len(pool)] = J_m.item(i) * (np.log(pool) - u0_i)
+        r_m[offsets[i] : offsets[i] + len(pool)] = J_m.item(i) * (np.log(pool) - u0_i)
     r_m[idx_sm] = 1.0
-    rows.append(r_m); lb.append(target_margin - m_real); ub.append(np.inf)
+    rows.append(r_m)
+    lb.append(target_margin - m_real)
+    ub.append(np.inf)
 
-    sol = milp(c=c_obj, integrality=integrality,
-               bounds=Bounds(lb_vars, ub_vars),
-               constraints=LinearConstraint(np.array(rows), lb, ub))
+    sol = milp(
+        c=c_obj,
+        integrality=integrality,
+        bounds=Bounds(lb_vars, ub_vars),
+        constraints=LinearConstraint(np.array(rows), lb, ub),
+    )
 
     tag = "1-Reel" if max_reels == 1 else "Multi-Reel"
     if not sol.success:
@@ -285,25 +380,36 @@ def solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0, harm_dbc=(-17.6, -31.1, -43.0
     x_disc, part_strs = [], []
     for i, (ind, nm) in enumerate(zip(is_ind, names)):
         pool = IND_POOL if ind else CAP_NODE_POOL
-        sel = v[offsets[i]:offsets[i] + len(pool)]
+        sel = v[offsets[i] : offsets[i] + len(pool)]
         k_sel = int(np.argmax(sel))
         x_disc.append(float(pool[k_sel]))
-        lbl = f"{pool[k_sel]*1e9:.0f}n" if ind else cap_labels[k_sel]
+        lbl = f"{pool[k_sel] * 1e9:.0f}n" if ind else cap_labels[k_sel]
         part_strs.append(f"{nm}={lbl}")
 
-    n_reels = int(np.sum(v[idx_u:idx_u + Nl]))
+    n_reels = int(np.sum(v[idx_u : idx_u + Nl]))
     s21_d, s11_d, m_d = eval_net(x_disc)
-    wc_s11, wc_s21, wc_m = run_mc(topo, x_disc, f0, Zs, Zl, harm_dbc, Q_l=Q_l, fcc_limit=fcc_limit)
+    wc_s11, wc_s21, wc_m = run_mc(
+        topo, x_disc, f0, Zs, Zl, harm_dbc, Q_l=Q_l, fcc_limit=fcc_limit
+    )
 
-    print(f"  {topo:<15} [{tag}] (Real Opt: S11={s11_real:6.2f} dB, S21={s21_real:6.3f} dB)")
-    print(f"    -> MILP Basic  : S11={s11_d:6.2f} dB, S21={s21_d:6.3f} dB, FCC=+{m_d:4.1f} dB | "
-          f"Spulen-Rollen={n_reels} (${3*n_reels:.2f})")
-    print(f"    -> ±5% MC (WC) : S11={wc_s11:6.2f} dB, S21={wc_s21:6.3f} dB, FCC=+{wc_m:4.1f} dB")
+    print(
+        f"  {topo:<15} [{tag}] (Real Opt: S11={s11_real:6.2f} dB, S21={s21_real:6.3f} dB)"
+    )
+    print(
+        f"    -> MILP Basic  : S11={s11_d:6.2f} dB, S21={s21_d:6.3f} dB, FCC=+{m_d:4.1f} dB | "
+        f"Spulen-Rollen={n_reels} (${3 * n_reels:.2f})"
+    )
+    print(
+        f"    -> ±5% MC (WC) : S11={wc_s11:6.2f} dB, S21={wc_s21:6.3f} dB, FCC=+{wc_m:4.1f} dB"
+    )
     print(f"    -> Bauteile    : {', '.join(part_strs)}\n")
     return x_disc, n_reels
 
+
 # --- Monte-Carlo-Verifikation (±5 % auf alle L & C) ---
-def run_mc(topo, x_nom, f0, Zs, Zl, harm_dbc, Q_l=60.0, fcc_limit=-43.0, tol=0.05, n_runs=5000):
+def run_mc(
+    topo, x_nom, f0, Zs, Zl, harm_dbc, Q_l=60.0, fcc_limit=-43.0, tol=0.05, n_runs=5000
+):
     rng = np.random.default_rng(42)
     x_arr = np.asarray(x_nom, dtype=float)
     X_mc = x_arr[None, :] * rng.uniform(1.0 - tol, 1.0 + tol, (n_runs, len(x_arr)))
@@ -317,6 +423,7 @@ def run_mc(topo, x_nom, f0, Zs, Zl, harm_dbc, Q_l=60.0, fcc_limit=-43.0, tol=0.0
     margins = fcc_limit - (harm_arr + s21_db[:, 1:])
     wc_m = float(np.min(margins))
     return wc_s11, wc_s21, wc_m
+
 
 def eval_abcd_vec(topo, X, freqs, Zs=50.0, Zl=50.0, Q_l=60.0, Q_c=1000.0):
     """
@@ -358,30 +465,45 @@ def eval_abcd_vec(topo, X, freqs, Zs=50.0, Zl=50.0, Q_l=60.0, Q_c=1000.0):
         D = C * Z + D
 
     if topo == "LMatch_WB2CBA":
-        mul_shunt_c(X[:, 0]); mul_series_l(X[:, 1])
-        mul_shunt_c(X[:, 2]); mul_series_l(X[:, 3])
-        mul_shunt_c(X[:, 4]); mul_series_l(X[:, 5])
+        mul_shunt_c(X[:, 0])
+        mul_series_l(X[:, 1])
+        mul_shunt_c(X[:, 2])
+        mul_series_l(X[:, 3])
+        mul_shunt_c(X[:, 4])
+        mul_series_l(X[:, 5])
         mul_shunt_c(X[:, 6])
     elif topo == "JA2GQP":
-        mul_shunt_c(X[:, 0]); mul_notch_lc(X[:, 1], X[:, 2])
-        mul_shunt_c(X[:, 3]); mul_notch_lc(X[:, 4], X[:, 5])
+        mul_shunt_c(X[:, 0])
+        mul_notch_lc(X[:, 1], X[:, 2])
+        mul_shunt_c(X[:, 3])
+        mul_notch_lc(X[:, 4], X[:, 5])
         mul_shunt_c(X[:, 6])
     elif topo == "4Element":
-        mul_shunt_c(X[:, 0]); mul_notch_lc(X[:, 1], X[:, 2])
+        mul_shunt_c(X[:, 0])
+        mul_notch_lc(X[:, 1], X[:, 2])
         mul_shunt_c(X[:, 3])
     else:
         raise ValueError(topo)
 
     denom = A * Zl + B + C * Zs * Zl + D * Zs
-    s21_db = 10.0 * np.log10(4.0 * Zs * Zl / (np.abs(denom)**2) + 1e-18)
+    s21_db = 10.0 * np.log10(4.0 * Zs * Zl / (np.abs(denom) ** 2) + 1e-18)
     Zin = (A * Zl + B) / (C * Zl + D)
     s11_db = 20.0 * np.log10(np.abs((Zin - Zs) / (Zin + Zs)) + 1e-18)
     return s21_db, s11_db
 
 
-def plot_band_uq(band_name, results_dict, f0, Zs=50.0, Zl=50.0,
-                 harm_dbc=(-17.6, -31.1, -43.0, -46.0), fcc_limit=-43.0,
-                 Q_l=60.0, tol=0.05, n_runs=2000):
+def plot_band_uq(
+    band_name,
+    results_dict,
+    f0,
+    Zs=50.0,
+    Zl=50.0,
+    harm_dbc=(-17.6, -31.1, -43.0, -46.0),
+    fcc_limit=-43.0,
+    Q_l=60.0,
+    tol=0.05,
+    n_runs=2000,
+):
     rng = np.random.default_rng(42)
     freqs = np.linspace(0.7 * f0, 5.5 * f0, 1800)
     f_mhz = freqs / 1e6
@@ -400,7 +522,7 @@ def plot_band_uq(band_name, results_dict, f0, Zs=50.0, Zl=50.0,
         base_topo = label
         for tag, style in mode_styles.items():
             if label.endswith("_" + tag):
-                base_topo = label[:-(len(tag) + 1)]
+                base_topo = label[: -(len(tag) + 1)]
                 ls_med = style
                 break
         if label.endswith("_Multi"):
@@ -415,23 +537,43 @@ def plot_band_uq(band_name, results_dict, f0, Zs=50.0, Zl=50.0,
         # Vectorized Monte Carlo (2,000 runs x 1,800 freqs in ~35 ms)
         X_mc = x_arr[None, :] * rng.uniform(1.0 - tol, 1.0 + tol, (n_runs, len(x_arr)))
         s21, s11 = eval_abcd_vec(base_topo, X_mc, freqs, Zs=Zs, Zl=Zl, Q_l=Q_l)
-        s21_nom, s11_nom = eval_abcd_vec(base_topo, x_arr[None, :], freqs, Zs=Zs, Zl=Zl, Q_l=Q_l)
+        s21_nom, s11_nom = eval_abcd_vec(
+            base_topo, x_arr[None, :], freqs, Zs=Zs, Zl=Zl, Q_l=Q_l
+        )
         s21_nom, s11_nom = s21_nom[0], s11_nom[0]
 
-        p2_5_s21, p5_s21, p50_s21, p95_s21, p97_5_s21 = np.percentile(s21, [2.5, 5, 50, 95, 97.5], axis=0)
-        p2_5_s11, p5_s11, p50_s11, p95_s11, p97_5_s11 = np.percentile(s11, [2.5, 5, 50, 95, 97.5], axis=0)
+        p2_5_s21, p5_s21, p50_s21, p95_s21, p97_5_s21 = np.percentile(
+            s21, [2.5, 5, 50, 95, 97.5], axis=0
+        )
+        p2_5_s11, p5_s11, p50_s11, p95_s11, p97_5_s11 = np.percentile(
+            s11, [2.5, 5, 50, 95, 97.5], axis=0
+        )
 
-        lbl_base = f"{label} ({n_reels}R, ${3*n_reels})"
+        lbl_base = f"{label} ({n_reels}R, ${3 * n_reels})"
 
         # Top: S21 UQ
         ax1.fill_between(f_mhz, p2_5_s21, p97_5_s21, alpha=0.07, color=col)
-        ax1.fill_between(f_mhz, p5_s21, p95_s21, alpha=0.16, color=col, label=f"{lbl_base} 90%/95% CI")
+        ax1.fill_between(
+            f_mhz,
+            p5_s21,
+            p95_s21,
+            alpha=0.16,
+            color=col,
+            label=f"{lbl_base} 90%/95% CI",
+        )
         ax1.plot(f_mhz, s21_nom, "--", color=col, lw=1.0)
         ax1.plot(f_mhz, p50_s21, color=col, ls=ls_med, lw=2.0, label=f"{label} Median")
 
         # Bottom: S11 Passband UQ
         ax2.fill_between(f_mhz, p2_5_s11, p97_5_s11, alpha=0.07, color=col)
-        ax2.fill_between(f_mhz, p5_s11, p95_s11, alpha=0.16, color=col, label=f"{lbl_base} 90%/95% CI")
+        ax2.fill_between(
+            f_mhz,
+            p5_s11,
+            p95_s11,
+            alpha=0.16,
+            color=col,
+            label=f"{lbl_base} 90%/95% CI",
+        )
         ax2.plot(f_mhz, s11_nom, "--", color=col, lw=1.0)
         ax2.plot(f_mhz, p50_s11, color=col, ls=ls_med, lw=2.0, label=f"{label} Median")
 
@@ -439,11 +581,26 @@ def plot_band_uq(band_name, results_dict, f0, Zs=50.0, Zl=50.0,
         ax1.axvline(n * f0 / 1e6, color="grey", ls=":", alpha=0.5)
     harm_freqs = [(k * f0) / 1e6 for k in range(2, 2 + len(harm_dbc))]
     req_atten = [fcc_limit - hl for hl in harm_dbc]
-    ax1.scatter(harm_freqs, req_atten, color="#dc2626", marker="v", s=85, zorder=6,
-                label="Min. Attenuation for FCC -43 dBc")
+    ax1.scatter(
+        harm_freqs,
+        req_atten,
+        color="#dc2626",
+        marker="v",
+        s=85,
+        zorder=6,
+        label="Min. Attenuation for FCC -43 dBc",
+    )
     for hf, ra, k in zip(harm_freqs, req_atten, range(2, 6)):
-        ax1.annotate(f"{k}f0 ({ra:.1f} dB)", (hf, ra), textcoords="offset points",
-                     xytext=(0, -14), ha="center", fontsize=8.5, color="#b91c1c", fontweight="bold")
+        ax1.annotate(
+            f"{k}f0 ({ra:.1f} dB)",
+            (hf, ra),
+            textcoords="offset points",
+            xytext=(0, -14),
+            ha="center",
+            fontsize=8.5,
+            color="#b91c1c",
+            fontweight="bold",
+        )
 
     ax1.set_title(f"{band_name} — Combined HF Transmission UQ (±5% Tolerance, Q={Q_l})")
     ax1.set_xlabel("Frequency (MHz)")
@@ -458,7 +615,9 @@ def plot_band_uq(band_name, results_dict, f0, Zs=50.0, Zl=50.0,
     ax2.axvline(f0 / 1e6, color="black", ls=":", alpha=0.6, label="f0")
     ax2.set_xlim(0.95 * f0 / 1e6, 1.05 * f0 / 1e6)
     ax2.set_ylim(-55, 0)
-    ax2.set_title(f"{band_name} — Combined Passband Return Loss UQ (Zoom ±5% around f0)")
+    ax2.set_title(
+        f"{band_name} — Combined Passband Return Loss UQ (Zoom ±5% around f0)"
+    )
     ax2.set_xlabel("Frequency (MHz)")
     ax2.set_ylabel("S11 (dB)")
     ax2.grid(alpha=0.3)
@@ -466,6 +625,7 @@ def plot_band_uq(band_name, results_dict, f0, Zs=50.0, Zl=50.0,
 
     plt.tight_layout()
     plt.show()
+
 
 MODES = [
     ("1R_1C", 1, 1, "-"),
@@ -481,8 +641,9 @@ for band_name, f0 in [("20m (14.10 MHz)", 14.1e6), ("40m (7.05 MHz)", 7.05e6)]:
     band_results = {}
     for topo in ["LMatch_WB2CBA", "JA2GQP", "4Element"]:
         for tag, m_reels, m_caps, _ in MODES:
-            res = solve_topology_mip(topo, f0, Zs=50.0, Zl=50.0,
-                                     max_reels=m_reels, max_caps_per_node=m_caps)
+            res = solve_topology_mip(
+                topo, f0, Zs=50.0, Zl=50.0, max_reels=m_reels, max_caps_per_node=m_caps
+            )
             if res is not None:
                 band_results[f"{topo}_{tag}"] = res
     plot_band_uq(band_name, band_results, f0, Zs=50.0, Zl=50.0, Q_l=60.0)

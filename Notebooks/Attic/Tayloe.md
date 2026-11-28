@@ -5,15 +5,15 @@ import matplotlib.pyplot as plt
 # ============================================================
 # 1. System Parameters
 # ============================================================
-f_LO = 14.0e6          # Operating frequency (20m band)
-R_source = 50.0        # BPF output impedance (Ohms)
-R_switch = 5.0         # 74CBTLV3253 on-resistance (Ohms)
-C_tayloe = 2.2e-9       # Sampling capacitor (2.2 nF)
+f_LO = 14.0e6  # Operating frequency (20m band)
+R_source = 50.0  # BPF output impedance (Ohms)
+R_switch = 5.0  # 74CBTLV3253 on-resistance (Ohms)
+C_tayloe = 2.2e-9  # Sampling capacitor (2.2 nF)
 
-print(f"Tayloe Detector Analysis at f_LO = {f_LO/1e6} MHz")
+print(f"Tayloe Detector Analysis at f_LO = {f_LO / 1e6} MHz")
 print(f"Source Impedance = {R_source} Ohm")
 print(f"Switch Ron = {R_switch} Ohm")
-print(f"Sampling Capacitor = {C_tayloe*1e9} nF\n")
+print(f"Sampling Capacitor = {C_tayloe * 1e9} nF\n")
 
 # ============================================================
 # 2. Input Impedance and Matching
@@ -45,8 +45,8 @@ f_cutoff = 1.0 / (2.0 * np.pi * tau)
 
 print("--- Baseband Audio Filter ---")
 print(f"Total Series Resistance (R_s + R_on): {R_eq:.1f} Ohm")
-print(f"RC Time Constant: {tau*1e6:.2f} us")
-print(f"-3 dB Baseband Cutoff: {f_cutoff/1e3:.1f} kHz\n")
+print(f"RC Time Constant: {tau * 1e6:.2f} us")
+print(f"-3 dB Baseband Cutoff: {f_cutoff / 1e3:.1f} kHz\n")
 
 # ============================================================
 # 4. Frequency Response Plot (Audio Band)
@@ -61,22 +61,22 @@ mag_dB = 20 * np.log10(np.abs(H_audio))
 
 # Plot
 fig, ax = plt.subplots(figsize=(10, 5))
-ax.semilogx(f_hz/1e3, mag_dB, 'b-', linewidth=2)
-ax.set_title(f'Tayloe Baseband Frequency Response (C={C_tayloe*1e9} nF)')
-ax.set_xlabel('Frequency (kHz)')
-ax.set_ylabel('Magnitude (dB)')
+ax.semilogx(f_hz / 1e3, mag_dB, "b-", linewidth=2)
+ax.set_title(f"Tayloe Baseband Frequency Response (C={C_tayloe * 1e9} nF)")
+ax.set_xlabel("Frequency (kHz)")
+ax.set_ylabel("Magnitude (dB)")
 ax.grid(True, which="both", ls="--", alpha=0.5)
 ax.set_ylim(-40, 2)
 
 # Mark critical frequencies
 for f_mark, label, color in [
-    (4, '4 kHz (Audio Edge)', 'green'),
-    (24, '24 kHz (48k Nyquist)', 'orange'),
-    (48, '48 kHz (48k Edge)', 'red'),
-    (96, '96 kHz (ADC Nyquist)', 'purple')
+    (4, "4 kHz (Audio Edge)", "green"),
+    (24, "24 kHz (48k Nyquist)", "orange"),
+    (48, "48 kHz (48k Edge)", "red"),
+    (96, "96 kHz (ADC Nyquist)", "purple"),
 ]:
-    ax.axvline(x=f_mark, color=color, linestyle=':', alpha=0.7, label=label)
-ax.legend(loc='lower left')
+    ax.axvline(x=f_mark, color=color, linestyle=":", alpha=0.7, label=label)
+ax.legend(loc="lower left")
 plt.tight_layout()
 plt.show()
 ```

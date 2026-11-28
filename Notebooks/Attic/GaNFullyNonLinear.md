@@ -1,5 +1,4 @@
 ```python
-
 # ================================================================
 # EPC2037 GaN CLASS-E AMPLIFIER
 # Datasheet-based nonlinear behavioral model
@@ -34,9 +33,9 @@ VDD = 4.85
 P_OUT_TARGET = 1.65
 F0 = 14e6
 
-W0 = 2*np.pi*F0
-T = 1/F0
-TH = T/2
+W0 = 2 * np.pi * F0
+T = 1 / F0
+TH = T / 2
 
 TJ = 75.0
 VG = 5.0
@@ -54,7 +53,7 @@ QGS = 32e-12
 QGD = 25e-12
 RG = 0.5
 
-P_GATE = QG*VG*F0
+P_GATE = QG * VG * F0
 
 
 # ================================================================
@@ -90,19 +89,12 @@ COSS_50_MAX = 10e-12
 # Approximate digitization of the supplied graph.
 # Reference normalized value at 25 deg C = 1.0.
 
-TJ_TABLE = np.array([
-    0, 25, 50, 75, 100, 125, 150
-], dtype=float)
+TJ_TABLE = np.array([0, 25, 50, 75, 100, 125, 150], dtype=float)
 
-RDS_NORMALIZED_TABLE = np.array([
-    0.85, 1.00, 1.15, 1.30, 1.48, 1.65, 1.80
-])
+RDS_NORMALIZED_TABLE = np.array([0.85, 1.00, 1.15, 1.30, 1.48, 1.65, 1.80])
 
-rds_temp_curve = PchipInterpolator(
-    TJ_TABLE,
-    RDS_NORMALIZED_TABLE,
-    extrapolate=False
-)
+rds_temp_curve = PchipInterpolator(TJ_TABLE, RDS_NORMALIZED_TABLE, extrapolate=False)
+
 
 def temperature_factor(Tj):
     if Tj < 0 or Tj > 150:
@@ -118,7 +110,7 @@ RON_TYP = RON_25 * temperature_factor(TJ)
 RON_MAX = RON_MAX_25 * temperature_factor(TJ)
 
 print("\nTEMPERATURE MODEL")
-print("-"*55)
+print("-" * 55)
 print(f"Tj                  : {TJ:.1f} deg C")
 print(f"Normalized RDS(on)  : {temperature_factor(TJ):.4f}")
 print(f"RON typical at Tj   : {RON_TYP:.4f} ohm")
@@ -136,23 +128,15 @@ print(f"RON maximum at Tj   : {RON_MAX:.4f} ohm")
 #
 # The table is used as a differential capacitance characteristic.
 
-V_COSS_RAW = np.array([
-    0.0, 1.0, 2.0, 5.0, 10.0,
-    15.0, 20.0, 25.0, 30.0,
-    40.0, 50.0, 60.0, 75.0, 100.0
-])
-
-C_COSS_RAW = 1e-12*np.array([
-    22.0, 20.0, 18.0, 15.0, 12.0,
-    10.0, 8.5, 7.5, 7.0,
-    6.7, 6.5, 5.8, 5.1, 4.5
-])
-
-coss_digitized = PchipInterpolator(
-    V_COSS_RAW,
-    C_COSS_RAW,
-    extrapolate=False
+V_COSS_RAW = np.array(
+    [0.0, 1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 75.0, 100.0]
 )
+
+C_COSS_RAW = 1e-12 * np.array(
+    [22.0, 20.0, 18.0, 15.0, 12.0, 10.0, 8.5, 7.5, 7.0, 6.7, 6.5, 5.8, 5.1, 4.5]
+)
+
+coss_digitized = PchipInterpolator(V_COSS_RAW, C_COSS_RAW, extrapolate=False)
 
 # Dense voltage grid for numerical integration.
 V_GRID = np.linspace(0, 100, 100001)
@@ -160,11 +144,7 @@ V_GRID = np.linspace(0, 100, 100001)
 C_GRID_RAW = coss_digitized(V_GRID)
 
 # Raw integrated charge.
-Q_GRID_RAW = cumulative_trapezoid(
-    C_GRID_RAW,
-    V_GRID,
-    initial=0
-)
+Q_GRID_RAW = cumulative_trapezoid(C_GRID_RAW, V_GRID, initial=0)
 
 # Calibrate the low-voltage curve so that:
 # Qoss(50V) = 600 pC
@@ -175,49 +155,31 @@ Q_GRID_RAW = cumulative_trapezoid(
 #
 # This preserves Coss(50V) = 6.5 pF.
 
-idx50 = np.argmin(np.abs(V_GRID-50.0))
+idx50 = np.argmin(np.abs(V_GRID - 50.0))
 Q_RAW_50 = Q_GRID_RAW[idx50]
 
-CALIBRATION_A = (
-    QOSS_50-Q_RAW_50
-) / 25.0
+CALIBRATION_A = (QOSS_50 - Q_RAW_50) / 25.0
 
 C_GRID = C_GRID_RAW.copy()
 
 mask = V_GRID <= 50.0
 
-C_GRID[mask] += CALIBRATION_A * (
-    1.0-V_GRID[mask]/50.0
-)
+C_GRID[mask] += CALIBRATION_A * (1.0 - V_GRID[mask] / 50.0)
 
 if np.any(C_GRID <= 0):
     raise ValueError("Non-positive calibrated Coss.")
 
 # Recalculate charge and energy from the same C(V).
-Q_GRID = cumulative_trapezoid(
-    C_GRID,
-    V_GRID,
-    initial=0
-)
+Q_GRID = cumulative_trapezoid(C_GRID, V_GRID, initial=0)
 
-E_GRID = cumulative_trapezoid(
-    V_GRID*C_GRID,
-    V_GRID,
-    initial=0
-)
+E_GRID = cumulative_trapezoid(V_GRID * C_GRID, V_GRID, initial=0)
 
 # Interpolation functions.
-qoss_abs_curve = PchipInterpolator(
-    V_GRID, Q_GRID
-)
+qoss_abs_curve = PchipInterpolator(V_GRID, Q_GRID)
 
-eoss_abs_curve = PchipInterpolator(
-    V_GRID, E_GRID
-)
+eoss_abs_curve = PchipInterpolator(V_GRID, E_GRID)
 
-coss_curve = PchipInterpolator(
-    V_GRID, C_GRID
-)
+coss_curve = PchipInterpolator(V_GRID, C_GRID)
 
 
 def coss(v):
@@ -227,7 +189,7 @@ def coss(v):
 
 def qoss(v):
     v = float(v)
-    return np.sign(v)*float(qoss_abs_curve(abs(v)))
+    return np.sign(v) * float(qoss_abs_curve(abs(v)))
 
 
 def eoss(v):
@@ -237,19 +199,19 @@ def eoss(v):
 # Datasheet energy-related capacitance reference.
 # Eoss,ER = 0.5*Coss,ER*V^2
 
-EOSS_ER_50 = 0.5*COSS_ER*50**2
+EOSS_ER_50 = 0.5 * COSS_ER * 50**2
 
 
 print("\nNONLINEAR COSS MODEL")
-print("-"*55)
-print(f"Raw digitized Qoss(50V) : {Q_RAW_50*1e12:.2f} pC")
-print(f"Calibration correction : {CALIBRATION_A*1e12:.3f} pF")
-print(f"Model Qoss(50V)        : {qoss(50)*1e12:.2f} pC")
-print(f"Model Coss(50V)        : {coss(50)*1e12:.2f} pF")
-print(f"Datasheet Coss(50V)    : {COSS_50*1e12:.2f} pF")
-print(f"Model Eoss(50V)        : {eoss(50)*1e9:.4f} nJ")
-print(f"Datasheet ER energy    : {EOSS_ER_50*1e9:.4f} nJ")
-print(f"Model equivalent C_ER  : {2*eoss(50)/50**2*1e12:.3f} pF")
+print("-" * 55)
+print(f"Raw digitized Qoss(50V) : {Q_RAW_50 * 1e12:.2f} pC")
+print(f"Calibration correction : {CALIBRATION_A * 1e12:.3f} pF")
+print(f"Model Qoss(50V)        : {qoss(50) * 1e12:.2f} pC")
+print(f"Model Coss(50V)        : {coss(50) * 1e12:.2f} pF")
+print(f"Datasheet Coss(50V)    : {COSS_50 * 1e12:.2f} pF")
+print(f"Model Eoss(50V)        : {eoss(50) * 1e9:.4f} nJ")
+print(f"Datasheet ER energy    : {EOSS_ER_50 * 1e9:.4f} nJ")
+print(f"Model equivalent C_ER  : {2 * eoss(50) / 50**2 * 1e12:.3f} pF")
 
 
 # ================================================================
@@ -258,15 +220,15 @@ print(f"Model equivalent C_ER  : {2*eoss(50)/50**2*1e12:.3f} pF")
 
 # Analytical ideal Class-E shunt capacitance.
 
-a = 2/np.sqrt(np.pi**2+4)
+a = 2 / np.sqrt(np.pi**2 + 4)
 
-phi = np.pi-np.arctan(2/np.pi)
+phi = np.pi - np.arctan(2 / np.pi)
 
-KR = 2*a**2
-KC = 2*a**2/np.pi
+KR = 2 * a**2
+KC = 2 * a**2 / np.pi
 
-Ropt = KR*VDD**2/P_OUT_TARGET
-Csh_ideal = KC/(W0*Ropt)
+Ropt = KR * VDD**2 / P_OUT_TARGET
+Csh_ideal = KC / (W0 * Ropt)
 
 # The external capacitor is selected using the 50V
 # differential Coss reference as an initial approximation.
@@ -274,7 +236,7 @@ Csh_ideal = KC/(W0*Ropt)
 # Note: this is a reference-value subtraction, not an
 # exact equivalence of nonlinear capacitance.
 
-C_EXTERNAL = Csh_ideal-COSS_50
+C_EXTERNAL = Csh_ideal - COSS_50
 
 if C_EXTERNAL <= 0:
     raise ValueError("External shunt capacitance is negative.")
@@ -282,18 +244,17 @@ if C_EXTERNAL <= 0:
 
 def q_total(v):
     v = float(v)
-    return C_EXTERNAL*v+qoss(v)
+    return C_EXTERNAL * v + qoss(v)
 
 
 def e_total(v):
     v = float(v)
-    return 0.5*C_EXTERNAL*v**2+eoss(v)
+    return 0.5 * C_EXTERNAL * v**2 + eoss(v)
 
 
 # Precompute inverse charge relation.
-Q_TOTAL_GRID = (
-    C_EXTERNAL*V_GRID+Q_GRID
-)
+Q_TOTAL_GRID = C_EXTERNAL * V_GRID + Q_GRID
+
 
 def voltage_from_charge(q):
     q = float(q)
@@ -302,27 +263,21 @@ def voltage_from_charge(q):
         return 0.0
 
     if abs(q) > Q_TOTAL_GRID[-1]:
-        raise ValueError(
-            "Drain charge exceeds voltage interpolation range."
-        )
+        raise ValueError("Drain charge exceeds voltage interpolation range.")
 
-    return np.sign(q)*np.interp(
-        abs(q),
-        Q_TOTAL_GRID,
-        V_GRID
-    )
+    return np.sign(q) * np.interp(abs(q), Q_TOTAL_GRID, V_GRID)
 
 
 # ================================================================
 # 6. CLASS-E ANALYTICAL NETWORK
 # ================================================================
 
-IR_norm = np.sqrt(2/KR)
-IDC_norm = a*IR_norm
-C_norm = KC/KR
+IR_norm = np.sqrt(2 / KR)
+IDC_norm = a * IR_norm
+C_norm = KC / KR
 
 # Analytical drain waveform for calculating fundamental impedance.
-th = np.linspace(0, 2*np.pi, 200001)
+th = np.linspace(0, 2 * np.pi, 200001)
 
 vd_norm = np.zeros_like(th)
 
@@ -330,24 +285,17 @@ off = th >= np.pi
 x = th[off]
 
 vd_norm[off] = (
-    IDC_norm*(x-np.pi)
-    + IR_norm*(
-        np.cos(x+phi)-np.cos(np.pi+phi)
-    )
-)/C_norm
+    IDC_norm * (x - np.pi) + IR_norm * (np.cos(x + phi) - np.cos(np.pi + phi))
+) / C_norm
 
-V1 = np.trapezoid(
-    vd_norm*np.exp(-1j*th), th
-)/np.pi
+V1 = np.trapezoid(vd_norm * np.exp(-1j * th), th) / np.pi
 
-I1 = IR_norm*np.exp(
-    1j*(phi-np.pi/2)
-)
+I1 = IR_norm * np.exp(1j * (phi - np.pi / 2))
 
-Z1 = V1/I1
-KL = Z1.imag/Z1.real
+Z1 = V1 / I1
+KL = Z1.imag / Z1.real
 
-L1 = KL*Ropt/W0
+L1 = KL * Ropt / W0
 
 
 # ================================================================
@@ -356,10 +304,10 @@ L1 = KL*Ropt/W0
 
 QL = 3.0
 
-L2 = QL*Ropt/W0
-C2 = 1/(W0**2*L2)
+L2 = QL * Ropt / W0
+C2 = 1 / (W0**2 * L2)
 
-LT = L1+L2
+LT = L1 + L2
 
 
 # ================================================================
@@ -380,6 +328,7 @@ LT = L1+L2
 # Gate transitions are idealized as instantaneous.
 # Gate-drive energy is accounted for separately.
 
+
 def make_on(IDC, RON):
 
     def f(t, y):
@@ -388,15 +337,13 @@ def make_on(IDC, RON):
 
         vD = voltage_from_charge(q)
 
-        iSW = vD/RON
+        iSW = vD / RON
 
-        dq = IDC-iL-iSW
+        dq = IDC - iL - iSW
 
-        diL = (
-            vD-v2-Ropt*iL
-        )/LT
+        diL = (vD - v2 - Ropt * iL) / LT
 
-        dv2 = iL/C2
+        dv2 = iL / C2
 
         return [dq, diL, dv2]
 
@@ -411,13 +358,11 @@ def make_off(IDC):
 
         vD = voltage_from_charge(q)
 
-        dq = IDC-iL
+        dq = IDC - iL
 
-        diL = (
-            vD-v2-Ropt*iL
-        )/LT
+        diL = (vD - v2 - Ropt * iL) / LT
 
-        dv2 = iL/C2
+        dv2 = iL / C2
 
         return [dq, diL, dv2]
 
@@ -428,12 +373,8 @@ def make_off(IDC):
 # 9. PERIODIC STEADY-STATE SIMULATION
 # ================================================================
 
-def cycle(
-    IDC,
-    RON=RON_TYP,
-    warmup=300,
-    samples=1200
-):
+
+def cycle(IDC, RON=RON_TYP, warmup=300, samples=1200):
 
     if RON <= 0:
         raise ValueError("RON must be positive.")
@@ -448,34 +389,19 @@ def cycle(
 
     # Periodic convergence.
     for k in range(warmup):
-
-        s1 = solve_ivp(
-            fon,
-            (0, TH),
-            y,
-            method="LSODA",
-            rtol=rtol,
-            atol=atol
-        )
+        s1 = solve_ivp(fon, (0, TH), y, method="LSODA", rtol=rtol, atol=atol)
 
         if not s1.success:
             raise RuntimeError(s1.message)
 
-        s2 = solve_ivp(
-            foff,
-            (0, TH),
-            s1.y[:, -1],
-            method="LSODA",
-            rtol=rtol,
-            atol=atol
-        )
+        s2 = solve_ivp(foff, (0, TH), s1.y[:, -1], method="LSODA", rtol=rtol, atol=atol)
 
         if not s2.success:
             raise RuntimeError(s2.message)
 
         yn = s2.y[:, -1]
 
-        error = np.max(np.abs(yn-y))
+        error = np.max(np.abs(yn - y))
 
         y = yn
 
@@ -484,13 +410,7 @@ def cycle(
 
     # Final complete cycle.
     s1 = solve_ivp(
-        fon,
-        (0, TH),
-        y,
-        method="LSODA",
-        rtol=rtol,
-        atol=atol,
-        dense_output=True
+        fon, (0, TH), y, method="LSODA", rtol=rtol, atol=atol, dense_output=True
     )
 
     s2 = solve_ivp(
@@ -500,19 +420,15 @@ def cycle(
         method="LSODA",
         rtol=rtol,
         atol=atol,
-        dense_output=True
+        dense_output=True,
     )
 
     if not s1.success or not s2.success:
         raise RuntimeError("Final cycle integration failed.")
 
-    t1 = np.linspace(
-        0, TH, samples, endpoint=False
-    )
+    t1 = np.linspace(0, TH, samples, endpoint=False)
 
-    t2 = np.linspace(
-        0, TH, samples, endpoint=False
-    )
+    t2 = np.linspace(0, TH, samples, endpoint=False)
 
     y1 = s1.sol(t1)
     y2 = s2.sol(t2)
@@ -521,18 +437,13 @@ def cycle(
     iL = np.r_[y1[1], y2[1]]
     v2 = np.r_[y1[2], y2[2]]
 
-    t = np.r_[t1, TH+t2]
+    t = np.r_[t1, TH + t2]
 
-    vD = np.array([
-        voltage_from_charge(z) for z in q
-    ])
+    vD = np.array([voltage_from_charge(z) for z in q])
 
-    iSW = np.r_[
-        vD[:samples]/RON,
-        np.zeros(samples)
-    ]
+    iSW = np.r_[vD[:samples] / RON, np.zeros(samples)]
 
-    v_avg = np.trapezoid(vD, t)/T
+    v_avg = np.trapezoid(vD, t) / T
 
     return {
         "t": t,
@@ -541,20 +452,12 @@ def cycle(
         "i_L": iL,
         "i_sw": iSW,
         "v2": v2,
-
         "v_avg": v_avg,
         "v_peak": np.max(vD),
         "v_min": np.min(vD),
-
-        "v_turnon": voltage_from_charge(
-            s2.y[0, -1]
-        ),
-
+        "v_turnon": voltage_from_charge(s2.y[0, -1]),
         "i_turnon": s2.y[1, -1],
-
-        "periodic_error": np.max(
-            np.abs(s2.y[:, -1]-y)
-        )
+        "periodic_error": np.max(np.abs(s2.y[:, -1] - y)),
     }
 
 
@@ -562,52 +465,37 @@ def cycle(
 # 10. SELF-CONSISTENT OPERATING POINT
 # ================================================================
 
+
 def solve_operating_point(RON):
 
     def residual(IDC):
 
-        h = cycle(
-            IDC,
-            RON=RON,
-            warmup=300,
-            samples=600
-        )
+        h = cycle(IDC, RON=RON, warmup=300, samples=600)
 
-        return h["v_avg"]-VDD
+        return h["v_avg"] - VDD
 
-    lo = 0.05*P_OUT_TARGET/VDD
-    hi = 3.0*P_OUT_TARGET/VDD
+    lo = 0.05 * P_OUT_TARGET / VDD
+    hi = 3.0 * P_OUT_TARGET / VDD
 
     flo = residual(lo)
     fhi = residual(hi)
 
-    if flo*fhi > 0:
-
+    if flo * fhi > 0:
         raise RuntimeError(
-            f"No IDC bracket for RON={RON:.4f} ohm. "
-            f"Residuals: {flo:.5f}, {fhi:.5f}"
+            f"No IDC bracket for RON={RON:.4f} ohm. Residuals: {flo:.5f}, {fhi:.5f}"
         )
 
-    IDC = brentq(
-        residual,
-        lo,
-        hi,
-        xtol=1e-8
-    )
+    IDC = brentq(residual, lo, hi, xtol=1e-8)
 
-    h = cycle(
-        IDC,
-        RON=RON,
-        warmup=500,
-        samples=1600
-    )
+    h = cycle(IDC, RON=RON, warmup=500, samples=1600)
 
-    return h, IDC, h["v_avg"]-VDD
+    return h, IDC, h["v_avg"] - VDD
 
 
 # ================================================================
 # 11. POWER AND ENERGY ACCOUNTING
 # ================================================================
+
 
 def power_report(h, IDC, RON):
 
@@ -618,76 +506,52 @@ def power_report(h, IDC, RON):
     iSW = h["i_sw"]
 
     # DC supply input.
-    P_IN = VDD*IDC
+    P_IN = VDD * IDC
 
     # Actual drain-side DC source power.
-    P_SOURCE_ACTUAL = np.trapezoid(
-        vD*IDC, t
-    )/T
+    P_SOURCE_ACTUAL = np.trapezoid(vD * IDC, t) / T
 
     # Output load dissipation.
-    P_LOAD = np.trapezoid(
-        Ropt*iL**2, t
-    )/T
+    P_LOAD = np.trapezoid(Ropt * iL**2, t) / T
 
     # Switch conduction loss.
-    P_RON = np.trapezoid(
-        RON*iSW**2, t
-    )/T
+    P_RON = np.trapezoid(RON * iSW**2, t) / T
 
     # External shunt capacitor energy.
-    E_EXTERNAL = 0.5*C_EXTERNAL*vD**2
+    E_EXTERNAL = 0.5 * C_EXTERNAL * vD**2
 
     # Nonlinear device output-capacitance energy.
-    E_COSS = np.array([
-        eoss(v) for v in vD
-    ])
+    E_COSS = np.array([eoss(v) for v in vD])
 
-    E_CAP = E_EXTERNAL+E_COSS
+    E_CAP = E_EXTERNAL + E_COSS
 
-    E_CAP_AVG = np.trapezoid(
-        E_CAP, t
-    )/T
+    E_CAP_AVG = np.trapezoid(E_CAP, t) / T
 
-    E_CAP_DELTA = E_CAP[-1]-E_CAP[0]
+    E_CAP_DELTA = E_CAP[-1] - E_CAP[0]
 
     # Energy balance of the modeled drain network.
-    BALANCE = (
-        P_SOURCE_ACTUAL-P_LOAD-P_RON
-    )
+    BALANCE = P_SOURCE_ACTUAL - P_LOAD - P_RON
 
-    ETA_DRAIN = P_LOAD/P_IN
+    ETA_DRAIN = P_LOAD / P_IN
 
-    ETA_SYSTEM = P_LOAD/(P_IN+P_GATE)
+    ETA_SYSTEM = P_LOAD / (P_IN + P_GATE)
 
     # Difference between requested and simulated output.
-    POUT_ERROR = P_LOAD-P_OUT_TARGET
+    POUT_ERROR = P_LOAD - P_OUT_TARGET
 
     return {
-
         "P_in": P_IN,
-
         "P_source_actual": P_SOURCE_ACTUAL,
-
         "P_load": P_LOAD,
-
         "P_Ron": P_RON,
-
         "P_gate": P_GATE,
-
-        "P_total": P_IN+P_GATE,
-
+        "P_total": P_IN + P_GATE,
         "Pout_error": POUT_ERROR,
-
         "E_cap_avg": E_CAP_AVG,
-
         "E_cap_delta": E_CAP_DELTA,
-
         "balance": BALANCE,
-
         "eta_drain": ETA_DRAIN,
-
-        "eta_system": ETA_SYSTEM
+        "eta_system": ETA_SYSTEM,
     }
 
 
@@ -697,36 +561,32 @@ def power_report(h, IDC, RON):
 
 h, IDC, residual = solve_operating_point(RON_TYP)
 
-p = power_report(
-    h,
-    IDC,
-    RON_TYP
-)
+p = power_report(h, IDC, RON_TYP)
 
 print("\n")
-print("="*65)
+print("=" * 65)
 print("EPC2037 CLASS-E AMPLIFIER RESULTS")
-print("="*65)
+print("=" * 65)
 
 print("\nANALYTICAL NETWORK")
-print("-"*65)
+print("-" * 65)
 
 print(f"KR                  : {KR:.6f}")
 print(f"KC                  : {KC:.6f}")
 print(f"KL                  : {KL:.6f}")
 
 print(f"Ropt                : {Ropt:.4f} ohm")
-print(f"Csh ideal           : {Csh_ideal*1e12:.4f} pF")
-print(f"C external          : {C_EXTERNAL*1e12:.4f} pF")
+print(f"Csh ideal           : {Csh_ideal * 1e12:.4f} pF")
+print(f"C external          : {C_EXTERNAL * 1e12:.4f} pF")
 
-print(f"L1                  : {L1*1e9:.4f} nH")
-print(f"L2                  : {L2*1e9:.4f} nH")
-print(f"C2                  : {C2*1e12:.4f} pF")
+print(f"L1                  : {L1 * 1e9:.4f} nH")
+print(f"L2                  : {L2 * 1e9:.4f} nH")
+print(f"C2                  : {C2 * 1e12:.4f} pF")
 
 print("\nOPERATING POINT")
-print("-"*65)
+print("-" * 65)
 
-print(f"IDC                 : {IDC*1e3:.4f} mA")
+print(f"IDC                 : {IDC * 1e3:.4f} mA")
 
 print(f"Average drain V     : {h['v_avg']:.5f} V")
 
@@ -742,11 +602,11 @@ print(f"Peak load current   : {np.max(h['i_L']):.5f} A")
 print(f"Peak switch current : {np.max(h['i_sw']):.5f} A")
 
 
-print(f"DC voltage residual : {residual*1e3:.6f} mV")
+print(f"DC voltage residual : {residual * 1e3:.6f} mV")
 print(f"Periodic error      : {h['periodic_error']:.3e}")
 
 print("\nPOWER ACCOUNTING")
-print("-"*65)
+print("-" * 65)
 
 for key in [
     "P_in",
@@ -756,17 +616,14 @@ for key in [
     "P_gate",
     "P_total",
     "Pout_error",
-    "balance"
+    "balance",
 ]:
-    print(f"{key:22s}: {p[key]*1e3:12.5f} mW")
+    print(f"{key:22s}: {p[key] * 1e3:12.5f} mW")
 
-print(f"\nDrain efficiency  : {p['eta_drain']*100:.4f} %")
-print(f"System efficiency : {p['eta_system']*100:.4f} %")
+print(f"\nDrain efficiency  : {p['eta_drain'] * 100:.4f} %")
+print(f"System efficiency : {p['eta_system'] * 100:.4f} %")
 
-print(
-    f"Average capacitor energy: "
-    f"{p['E_cap_avg']*1e9:.5f} nJ"
-)
+print(f"Average capacitor energy: {p['E_cap_avg'] * 1e9:.5f} nJ")
 
 
 # ================================================================
@@ -774,33 +631,21 @@ print(
 # ================================================================
 
 print("\nDEVICE LIMIT CHECK")
-print("-"*65)
+print("-" * 65)
 
-print(
-    f"VDS peak : {h['v_peak']:.3f} / "
-    f"{VDS_MAX:.1f} V"
-)
+print(f"VDS peak : {h['v_peak']:.3f} / {VDS_MAX:.1f} V")
 
-print(
-    f"Load ID  : {np.max(h['i_L']):.3f} / "
-    f"{ID_MAX:.2f} A"
-)
+print(f"Load ID  : {np.max(h['i_L']):.3f} / {ID_MAX:.2f} A")
 
-print(
-    f"Switch ID: {np.max(h['i_sw']):.3f} A"
-)
+print(f"Switch ID: {np.max(h['i_sw']):.3f} A")
 
-print(
-    "VDS screening: ",
-    "PASS" if h["v_peak"] < VDS_MAX else "FAIL"
-)
+print("VDS screening: ", "PASS" if h["v_peak"] < VDS_MAX else "FAIL")
 
 print(
     "Current screening: ",
-    "PASS" if max(
-        np.max(np.abs(h["i_L"])),
-        np.max(np.abs(h["i_sw"]))
-    ) < ID_MAX else "FAIL"
+    "PASS"
+    if max(np.max(np.abs(h["i_L"])), np.max(np.abs(h["i_sw"]))) < ID_MAX
+    else "FAIL",
 )
 
 
@@ -809,7 +654,7 @@ print(
 # ================================================================
 
 print("\nZERO-VOLTAGE SWITCHING")
-print("-"*65)
+print("-" * 65)
 
 print(f"VDS at turn-on : {h['v_turnon']:.6f} V")
 print(f"ID at turn-on  : {h['i_turnon']:.6f} A")
@@ -824,31 +669,19 @@ else:
 # Also inspect the turn-on energy.
 E_TURNON = e_total(h["v_turnon"])
 
-print(
-    f"Residual capacitor energy at turn-on: "
-    f"{E_TURNON*1e9:.6f} nJ"
-)
+print(f"Residual capacitor energy at turn-on: {E_TURNON * 1e9:.6f} nJ")
 
 
 # ================================================================
 # 15. RON SWEEP AT 75 DEG C
 # ================================================================
 
-ron_values = np.array([
-    0.10,
-    0.20,
-    0.30,
-    0.40,
-    0.50,
-    0.55,
-    0.65,
-    0.80
-])
+ron_values = np.array([0.10, 0.20, 0.30, 0.40, 0.50, 0.55, 0.65, 0.80])
 
 sweep = []
 
 print("\nRON SWEEP AT 75 DEG C")
-print("="*105)
+print("=" * 105)
 
 print(
     f"{'RON':>7} "
@@ -862,40 +695,37 @@ print(
 )
 
 for ron in ron_values:
-
     try:
         hs, ids, res = solve_operating_point(ron)
 
         ps = power_report(hs, ids, ron)
 
-        sweep.append([
-            ron,
-            ids,
-            hs["v_peak"],
-            ps["P_load"],
-            ps["P_Ron"],
-            ps["balance"],
-            ps["eta_drain"],
-            ps["eta_system"]
-        ])
+        sweep.append(
+            [
+                ron,
+                ids,
+                hs["v_peak"],
+                ps["P_load"],
+                ps["P_Ron"],
+                ps["balance"],
+                ps["eta_drain"],
+                ps["eta_system"],
+            ]
+        )
 
         print(
             f"{ron:7.3f} "
-            f"{ids*1e3:10.3f} "
+            f"{ids * 1e3:10.3f} "
             f"{hs['v_peak']:9.3f} "
-            f"{ps['P_load']*1e3:12.3f} "
-            f"{ps['P_Ron']*1e3:12.3f} "
-            f"{ps['balance']*1e3:13.4f} "
-            f"{ps['eta_drain']*100:10.3f} "
-            f"{ps['eta_system']*100:11.3f}"
+            f"{ps['P_load'] * 1e3:12.3f} "
+            f"{ps['P_Ron'] * 1e3:12.3f} "
+            f"{ps['balance'] * 1e3:13.4f} "
+            f"{ps['eta_drain'] * 100:10.3f} "
+            f"{ps['eta_system'] * 100:11.3f}"
         )
 
     except (RuntimeError, ValueError) as exc:
-
-        print(
-            f"{ron:7.3f} "
-            f"Simulation failed: {exc}"
-        )
+        print(f"{ron:7.3f} Simulation failed: {exc}")
 
 sweep = np.asarray(sweep)
 
@@ -909,38 +739,18 @@ if len(sweep) == 0:
 
 fig, ax = plt.subplots(figsize=(9, 5))
 
-ax.plot(
-    sweep[:, 0],
-    100*sweep[:, 6],
-    "o--",
-    label="Drain efficiency"
-)
+ax.plot(sweep[:, 0], 100 * sweep[:, 6], "o--", label="Drain efficiency")
 
-ax.plot(
-    sweep[:, 0],
-    100*sweep[:, 7],
-    "s-",
-    label="System efficiency"
-)
+ax.plot(sweep[:, 0], 100 * sweep[:, 7], "s-", label="System efficiency")
 
-ax.axvline(
-    RON_TYP,
-    color="C3",
-    ls="--",
-    label="Typical RDS(on) at 75 C"
-)
+ax.axvline(RON_TYP, color="C3", ls="--", label="Typical RDS(on) at 75 C")
 
-ax.axvline(
-    RON_MAX,
-    color="C4",
-    ls=":",
-    label="Maximum RDS(on) reference at 75 C"
-)
+ax.axvline(RON_MAX, color="C4", ls=":", label="Maximum RDS(on) reference at 75 C")
 
 ax.set(
     xlabel="RDS(on) at 75 C (ohm)",
     ylabel="Efficiency (%)",
-    title="EPC2037 Class-E efficiency at 75 C"
+    title="EPC2037 Class-E efficiency at 75 C",
 )
 
 ax.grid(alpha=0.3)
@@ -955,31 +765,14 @@ plt.tight_layout()
 
 fig, ax = plt.subplots(figsize=(9, 5))
 
-ax.plot(
-    V_GRID,
-    C_GRID*1e12,
-    linewidth=2,
-    label="Calibrated nonlinear Coss"
-)
+ax.plot(V_GRID, C_GRID * 1e12, linewidth=2, label="Calibrated nonlinear Coss")
 
-ax.plot(
-    V_GRID,
-    C_GRID_RAW*1e12,
-    "--",
-    label="Digitized Coss"
-)
+ax.plot(V_GRID, C_GRID_RAW * 1e12, "--", label="Digitized Coss")
 
-ax.axhline(
-    COSS_50*1e12,
-    color="red",
-    ls=":",
-    label="Datasheet Coss at 50 V"
-)
+ax.axhline(COSS_50 * 1e12, color="red", ls=":", label="Datasheet Coss at 50 V")
 
 ax.set(
-    xlabel="VDS (V)",
-    ylabel="Coss (pF)",
-    title="EPC2037 nonlinear output capacitance"
+    xlabel="VDS (V)", ylabel="Coss (pF)", title="EPC2037 nonlinear output capacitance"
 )
 
 ax.grid(alpha=0.3)
@@ -995,48 +788,24 @@ plt.tight_layout()
 fig, ax = plt.subplots(2, 1, figsize=(9, 8))
 
 # Output charge.
-ax[0].plot(
-    V_GRID,
-    Q_GRID*1e12,
-    linewidth=2,
-    label="Integrated Qoss"
-)
+ax[0].plot(V_GRID, Q_GRID * 1e12, linewidth=2, label="Integrated Qoss")
 
-ax[0].axhline(
-    QOSS_50*1e12,
-    color="red",
-    ls=":",
-    label="Datasheet Qoss at 50 V"
-)
+ax[0].axhline(QOSS_50 * 1e12, color="red", ls=":", label="Datasheet Qoss at 50 V")
 
-ax[0].set(
-    xlabel="VDS (V)",
-    ylabel="Qoss (pC)",
-    title="EPC2037 output charge"
-)
+ax[0].set(xlabel="VDS (V)", ylabel="Qoss (pC)", title="EPC2037 output charge")
 
 ax[0].grid(alpha=0.3)
 ax[0].legend()
 
 # Output-capacitance energy.
-ax[1].plot(
-    V_GRID,
-    E_GRID*1e9,
-    linewidth=2,
-    label="Integrated Eoss"
-)
+ax[1].plot(V_GRID, E_GRID * 1e9, linewidth=2, label="Integrated Eoss")
 
 ax[1].axhline(
-    EOSS_ER_50*1e9,
-    color="red",
-    ls=":",
-    label="Energy-related capacitance reference"
+    EOSS_ER_50 * 1e9, color="red", ls=":", label="Energy-related capacitance reference"
 )
 
 ax[1].set(
-    xlabel="VDS (V)",
-    ylabel="Eoss (nJ)",
-    title="EPC2037 output-capacitance energy"
+    xlabel="VDS (V)", ylabel="Eoss (nJ)", title="EPC2037 output-capacitance energy"
 )
 
 ax[1].grid(alpha=0.3)
@@ -1049,88 +818,49 @@ plt.tight_layout()
 # 19. DRAIN VOLTAGE, LOAD CURRENT AND SWITCH CURRENT
 # ================================================================
 
-phase = h["t"]/TH
+phase = h["t"] / TH
 
-fig, ax = plt.subplots(
-    5,
-    1,
-    figsize=(10, 11),
-    sharex=True
-)
+fig, ax = plt.subplots(5, 1, figsize=(10, 11), sharex=True)
 
 # Drain voltage.
-ax[0].plot(
-    phase,
-    h["v_D"],
-    color="C3"
-)
+ax[0].plot(phase, h["v_D"], color="C3")
 
-ax[0].axhline(
-    VDD,
-    color="gray",
-    ls=":",
-    label="VDD"
-)
+ax[0].axhline(VDD, color="gray", ls=":", label="VDD")
 
-ax[0].axhline(
-    VDS_MAX,
-    color="red",
-    ls=":",
-    label="Voltage screening limit"
-)
+ax[0].axhline(VDS_MAX, color="red", ls=":", label="Voltage screening limit")
 
 ax[0].set_ylabel("VDS (V)")
 ax[0].grid(alpha=0.3)
 ax[0].legend()
 
 # Load current.
-ax[1].plot(
-    phase,
-    h["i_L"],
-    color="C0"
-)
+ax[1].plot(phase, h["i_L"], color="C0")
 
 ax[1].set_ylabel("Load current (A)")
 ax[1].grid(alpha=0.3)
 
 # Switch current.
-ax[2].plot(
-    phase,
-    h["i_sw"],
-    color="C2"
-)
+ax[2].plot(phase, h["i_sw"], color="C2")
 
 ax[2].set_ylabel("Switch current (A)")
 ax[2].grid(alpha=0.3)
 
 # Drain charge.
-ax[3].plot(
-    phase,
-    h["q"]*1e12,
-    color="C4"
-)
+ax[3].plot(phase, h["q"] * 1e12, color="C4")
 
 ax[3].set_ylabel("Drain charge (pC)")
 ax[3].grid(alpha=0.3)
 
 # Nonlinear Coss.
-coss_wave = np.array([
-    coss(v) for v in h["v_D"]
-])
+coss_wave = np.array([coss(v) for v in h["v_D"]])
 
-ax[4].plot(
-    phase,
-    coss_wave*1e12,
-    color="C5"
-)
+ax[4].plot(phase, coss_wave * 1e12, color="C5")
 
 ax[4].set_ylabel("Coss (pF)")
 ax[4].set_xlabel("Phase (half-cycle units)")
 ax[4].grid(alpha=0.3)
 
-fig.suptitle(
-    "EPC2037 nonlinear Class-E waveforms at 75 C"
-)
+fig.suptitle("EPC2037 nonlinear Class-E waveforms at 75 C")
 
 plt.tight_layout()
 
@@ -1139,67 +869,38 @@ plt.tight_layout()
 # 20. DRAIN POWER AND CAPACITOR ENERGY
 # ================================================================
 
-P_SOURCE_WAVE = IDC*h["v_D"]
+P_SOURCE_WAVE = IDC * h["v_D"]
 
-P_SWITCH_WAVE = RON_TYP*h["i_sw"]**2
+P_SWITCH_WAVE = RON_TYP * h["i_sw"] ** 2
 
-P_LOAD_WAVE = Ropt*h["i_L"]**2
+P_LOAD_WAVE = Ropt * h["i_L"] ** 2
 
-E_CAP_WAVE = np.array([
-    e_total(v) for v in h["v_D"]
-])
+E_CAP_WAVE = np.array([e_total(v) for v in h["v_D"]])
 
-fig, ax = plt.subplots(
-    3,
-    1,
-    figsize=(10, 9),
-    sharex=True
-)
+fig, ax = plt.subplots(3, 1, figsize=(10, 9), sharex=True)
 
-ax[0].plot(
-    phase,
-    P_SOURCE_WAVE,
-    label="Drain source power"
-)
+ax[0].plot(phase, P_SOURCE_WAVE, label="Drain source power")
 
-ax[0].plot(
-    phase,
-    P_SWITCH_WAVE,
-    label="Switch conduction loss"
-)
+ax[0].plot(phase, P_SWITCH_WAVE, label="Switch conduction loss")
 
-ax[0].plot(
-    phase,
-    P_LOAD_WAVE,
-    label="Load power"
-)
+ax[0].plot(phase, P_LOAD_WAVE, label="Load power")
 
 ax[0].set_ylabel("Power (W)")
 ax[0].grid(alpha=0.3)
 ax[0].legend()
 
-ax[1].plot(
-    phase,
-    E_CAP_WAVE*1e9,
-    color="C4"
-)
+ax[1].plot(phase, E_CAP_WAVE * 1e9, color="C4")
 
 ax[1].set_ylabel("Stored energy (nJ)")
 ax[1].grid(alpha=0.3)
 
-ax[2].plot(
-    phase,
-    P_SOURCE_WAVE-P_SWITCH_WAVE-P_LOAD_WAVE,
-    color="C3"
-)
+ax[2].plot(phase, P_SOURCE_WAVE - P_SWITCH_WAVE - P_LOAD_WAVE, color="C3")
 
 ax[2].set_ylabel("Power residual (W)")
 ax[2].set_xlabel("Phase (half-cycle units)")
 ax[2].grid(alpha=0.3)
 
-fig.suptitle(
-    "EPC2037 Class-E power and energy analysis"
-)
+fig.suptitle("EPC2037 Class-E power and energy analysis")
 
 plt.tight_layout()
 
@@ -1209,19 +910,19 @@ plt.tight_layout()
 # ================================================================
 
 print("\n")
-print("="*65)
+print("=" * 65)
 print("FINAL EPC2037 CLASS-E SIMULATION SUMMARY")
-print("="*65)
+print("=" * 65)
 
-print(f"Frequency              : {F0/1e6:.3f} MHz")
+print(f"Frequency              : {F0 / 1e6:.3f} MHz")
 print(f"Supply voltage         : {VDD:.3f} V")
 print(f"Target output power    : {P_OUT_TARGET:.3f} W")
 print(f"Gate voltage           : {VG:.2f} V")
 print(f"Junction temperature   : {TJ:.1f} C")
 
-print("-"*65)
+print("-" * 65)
 
-print(f"Operating IDC          : {IDC*1e3:.3f} mA")
+print(f"Operating IDC          : {IDC * 1e3:.3f} mA")
 print(f"Actual output power    : {p['P_load']:.5f} W")
 
 print(f"Peak drain voltage     : {h['v_peak']:.3f} V")
@@ -1230,20 +931,19 @@ print(f"Peak switch current    : {np.max(np.abs(h['i_sw'])):.3f} A")
 
 print(f"Turn-on drain voltage  : {h['v_turnon']:.6f} V")
 
-print("-"*65)
+print("-" * 65)
 
-print(f"Drain efficiency       : {p['eta_drain']*100:.3f} %")
-print(f"System efficiency      : {p['eta_system']*100:.3f} %")
+print(f"Drain efficiency       : {p['eta_drain'] * 100:.3f} %")
+print(f"System efficiency      : {p['eta_system'] * 100:.3f} %")
 
-print(f"Switch conduction loss : {p['P_Ron']*1e3:.3f} mW")
-print(f"Gate-drive power       : {p['P_gate']*1e3:.3f} mW")
+print(f"Switch conduction loss : {p['P_Ron'] * 1e3:.3f} mW")
+print(f"Gate-drive power       : {p['P_gate'] * 1e3:.3f} mW")
 
-print(f"Power balance residual : {p['balance']*1e3:.5f} mW")
+print(f"Power balance residual : {p['balance'] * 1e3:.5f} mW")
 
-print("="*65)
+print("=" * 65)
 
 plt.show()
-
 ```
 
     

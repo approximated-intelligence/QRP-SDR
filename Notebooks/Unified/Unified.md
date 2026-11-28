@@ -2579,8 +2579,10 @@ def design_passive_rc2(
 
     bounds = [(0, len(RC_R_POOL) - 1)] * 2 + [(0, len(RC_C_POOL) - 1)] * 2
     res = differential_evolution(
-        lambda ix: 1000.0 * rc2_viol(rc2_worst(decode(ix)))
-        - rc2_worst(decode(ix))["fc_min"] / 1000.0,
+        lambda ix: (
+            1000.0 * rc2_viol(rc2_worst(decode(ix)))
+            - rc2_worst(decode(ix))["fc_min"] / 1000.0
+        ),
         bounds,
         integrality=[True] * 4,
         seed=seed,
@@ -3064,7 +3066,7 @@ def print_rx_full_comparison(
     )
     row(
         "ADC residual [LSB] (limit 0.5)",
-        [f"{d['w']['settle'] * 2 ** ADC_BITS:.3g}" for d in rc2_designs],
+        [f"{d['w']['settle'] * 2**ADC_BITS:.3g}" for d in rc2_designs],
     )
     row("verdict", ["FEASIBLE" if d["ok"] else "INFEASIBLE" for d in rc2_designs])
 
@@ -3417,7 +3419,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
     ]:
         v_rc, c_rc, w_rc, ok_rc = design_passive_rc2(ccls, r_src_audio=r_src_audio)
         print(
-            f"  {name:<18}: {('FEASIBLE' if ok_rc else 'INFEASIBLE')} | alias={w_rc['alias']:+.2f} dB, droop={w_rc['pas']:.3f} dB, fc_min={w_rc['fc_min'] / 1000.0:.2f} kHz, settle={w_rc['settle'] * 2 ** ADC_BITS:.2f} LSB"
+            f"  {name:<18}: {('FEASIBLE' if ok_rc else 'INFEASIBLE')} | alias={w_rc['alias']:+.2f} dB, droop={w_rc['pas']:.3f} dB, fc_min={w_rc['fc_min'] / 1000.0:.2f} kHz, settle={w_rc['settle'] * 2**ADC_BITS:.2f} LSB"
         )
         rc2_designs.append(
             {
@@ -3534,7 +3536,6 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
 
 if __name__ == "__main__":
     run_unified_transceiver()
-
 ```
 
     

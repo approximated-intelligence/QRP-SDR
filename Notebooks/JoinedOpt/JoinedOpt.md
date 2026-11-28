@@ -16,10 +16,34 @@ from scipy.special import erfinv
 # ==============================================================================
 # 0. SHARED E-SERIES POOLS & UTILITIES
 # ==============================================================================
-E24 = np.array([
-    1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0,
-    3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1,
-])
+E24 = np.array(
+    [
+        1.0,
+        1.1,
+        1.2,
+        1.3,
+        1.5,
+        1.6,
+        1.8,
+        2.0,
+        2.2,
+        2.4,
+        2.7,
+        3.0,
+        3.3,
+        3.6,
+        3.9,
+        4.3,
+        4.7,
+        5.1,
+        5.6,
+        6.2,
+        6.8,
+        7.5,
+        8.2,
+        9.1,
+    ]
+)
 E12 = E24[::2]
 E96 = np.round(10 ** (np.arange(96) / 96), 2)
 
@@ -33,18 +57,18 @@ def expand_series(series_name, decade_mults, vmin=0.0, vmax=np.inf):
 
 def fmt_eng(v, unit=""):
     if v >= 1e6:
-        return f"{v/1e6:.4g}M{unit}"
+        return f"{v / 1e6:.4g}M{unit}"
     if v >= 1e3:
-        return f"{v/1e3:.4g}k{unit}"
+        return f"{v / 1e3:.4g}k{unit}"
     if v >= 1.0:
         return f"{v:.4g}{unit}"
     if v >= 1e-3:
-        return f"{v*1e3:.4g}m{unit}"
+        return f"{v * 1e3:.4g}m{unit}"
     if v >= 1e-6:
-        return f"{v*1e6:.4g}u{unit}"
+        return f"{v * 1e6:.4g}u{unit}"
     if v >= 1e-9:
-        return f"{v*1e9:.4g}n{unit}"
-    return f"{v*1e12:.4g}p{unit}"
+        return f"{v * 1e9:.4g}n{unit}"
+    return f"{v * 1e12:.4g}p{unit}"
 
 
 def section(title):
@@ -177,8 +201,12 @@ RX_ROLE = {
     "cb": "Sallen-Key Cb (cap to ground)",
 }
 
-VAL0 = dict(c_ac=10e-6, r_in=1e3, r_fb=50e3, c_fb=220e-12, ra=10e3, ca=1.5e-9, cb=750e-12)
-CLS0 = dict(c_ac="X5R", r_in="R1pct", r_fb="R1pct", c_fb="C0G", ra="R1pct", ca="C0G", cb="C0G")
+VAL0 = dict(
+    c_ac=10e-6, r_in=1e3, r_fb=50e3, c_fb=220e-12, ra=10e3, ca=1.5e-9, cb=750e-12
+)
+CLS0 = dict(
+    c_ac="X5R", r_in="R1pct", r_fb="R1pct", c_fb="C0G", ra="R1pct", ca="C0G", cb="C0G"
+)
 LBL0 = {n: fmt_eng(VAL0[n]) for n in RX_NAMES}
 
 F_A = np.linspace(FCRIT, FCRIT_HI, 401)
@@ -267,7 +295,10 @@ def rx_solve_step(val, cls, cands, delta, margin, cost_w=0.02, slack_w=1e3):
     a0, p0, fc0 = rx_metrics_vec({n: [val[n]] for n in RX_NAMES}, c_tayloe=C_TAYLOE_20M)
     m0 = np.array([a0[0], p0[0], fc0[0] / 1e3])
     ix = {n: i for i, n in enumerate(RX_NAMES)}
-    sel = {n: [c for c in cands[n] if abs(np.log(c["v"] / val[n])) <= delta] for n in RX_OPT}
+    sel = {
+        n: [c for c in cands[n] if abs(np.log(c["v"] / val[n])) <= delta]
+        for n in RX_OPT
+    }
     if any(not sel[n] for n in RX_OPT):
         return None
 
@@ -283,16 +314,23 @@ def rx_solve_step(val, cls, cands, delta, margin, cost_w=0.02, slack_w=1e3):
     for n in RX_OPT:
         for k, cd in enumerate(sel[n]):
             dx = np.log(cd["v"] / val[n])
-            c[off[n] + k] = -(J[ix[n], 2] * dx - abs(J[ix[n], 2]) * cd["tol"]) + cost_w * cd["cost"]
+            c[off[n] + k] = (
+                -(J[ix[n], 2] * dx - abs(J[ix[n], 2]) * cd["tol"]) + cost_w * cd["cost"]
+            )
 
     rows, lo, hi = [], [], []
     for n in RX_OPT:
         r = np.zeros(nv)
         r[off[n] : off[n] + len(sel[n])] = 1
-        rows.append(r); lo.append(1); hi.append(1)
+        rows.append(r)
+        lo.append(1)
+        hi.append(1)
 
     fixed = [n for n in RX_NAMES if n not in RX_OPT]
-    for mi, slack, limit in ((0, i_sa, TARGET_ALIAS_DB - margin), (1, i_sp, MAX_PASS_LOSS_DB - 0.5 * margin)):
+    for mi, slack, limit in (
+        (0, i_sa, TARGET_ALIAS_DB - margin),
+        (1, i_sp, MAX_PASS_LOSS_DB - 0.5 * margin),
+    ):
         r = np.zeros(nv)
         for n in RX_OPT:
             for k, cd in enumerate(sel[n]):
@@ -300,7 +338,9 @@ def rx_solve_step(val, cls, cands, delta, margin, cost_w=0.02, slack_w=1e3):
                 r[off[n] + k] = J[ix[n], mi] * dx + abs(J[ix[n], mi]) * cd["tol"]
         r[slack] = -1
         const = sum(abs(J[ix[n], mi]) * tol(cls[n]) for n in fixed)
-        rows.append(r); lo.append(-np.inf); hi.append(limit - m0[mi] - const)
+        rows.append(r)
+        lo.append(-np.inf)
+        hi.append(limit - m0[mi] - const)
 
     r_lo, r_hi = np.zeros(nv), np.zeros(nv)
     for k, cd in enumerate(sel["ca"]):
@@ -329,7 +369,9 @@ def rx_solve_step(val, cls, cands, delta, margin, cost_w=0.02, slack_w=1e3):
 def optimize_rx_audio(val, cls, lbl, max_par=1, cap_classes=None):
     if cap_classes is None:
         cap_classes = {"C0G": 0.0}
-    cands = {n: rx_build_candidates(n, val[n], 0.35, max_par, cap_classes) for n in RX_OPT}
+    cands = {
+        n: rx_build_candidates(n, val[n], 0.35, max_par, cap_classes) for n in RX_OPT
+    }
     lbl = dict(lbl)
     delta, margin = 0.15, 0.0
     viol, fc, _, _ = rx_verify(val, cls, C_TAYLOE_20M)
@@ -343,7 +385,9 @@ def optimize_rx_audio(val, cls, lbl, max_par=1, cap_classes=None):
             continue
         v2 = {**val, **{n: pick[n]["v"] for n in RX_OPT}}
         c2 = {**cls, **{n: pick[n]["cls"] for n in RX_OPT}}
-        if all(np.isclose(v2[n], val[n], rtol=1e-9) and c2[n] == cls[n] for n in RX_OPT):
+        if all(
+            np.isclose(v2[n], val[n], rtol=1e-9) and c2[n] == cls[n] for n in RX_OPT
+        ):
             break
         viol2, fc2, _, _ = rx_verify(v2, c2, C_TAYLOE_20M)
         if (viol2 < viol - 1e-9) or (viol2 <= 1e-9 and viol <= 1e-9 and fc2 > fc + 1.0):
@@ -452,7 +496,9 @@ def eval_lpf_band(
     freqs = np.array(
         [f0, 0.94 * f0, 1.06 * f0] + [k * f0 for k in range(2, 2 + len(harm_dbc))]
     )
-    s21, s11 = eval_abcd_vec(topo, np.asarray(x_vec)[None, :], freqs, Zs=Zs, Zl=Zl, Q_l=Q_l)
+    s21, s11 = eval_abcd_vec(
+        topo, np.asarray(x_vec)[None, :], freqs, Zs=Zs, Zl=Zl, Q_l=Q_l
+    )
     s21_0, s11_0 = float(s21[0, 0]), float(s11[0, 0])
     s11_lo, s11_hi = float(s11[0, 1]), float(s11[0, 2])
     margins = [
@@ -475,7 +521,9 @@ def run_lpf_mc(
 ):
     rng = np.random.default_rng(42)
     x_arr = np.asarray(x_nom, dtype=float)
-    X_mc = x_arr[None, :] * rng.uniform(1.0 - tol_val, 1.0 + tol_val, (n_runs, len(x_arr)))
+    X_mc = x_arr[None, :] * rng.uniform(
+        1.0 - tol_val, 1.0 + tol_val, (n_runs, len(x_arr))
+    )
     freqs = np.array([f0] + [k * f0 for k in range(2, 2 + len(harm_dbc))])
     s21_db, s11_db = eval_abcd_vec(topo, X_mc, freqs, Zs=Zs, Zl=Zl, Q_l=Q_l)
     wc_s11 = float(np.max(s11_db[:, 0]))
@@ -507,9 +555,14 @@ def solve_joint_20m_40m_lpf(
     n_comp = len(is_ind)
     ind_indices = [i for i, ind in enumerate(is_ind) if ind]
 
-    lo_b = np.array([LPF_IND_POOL.min() if ind else LPF_CAP_POOL.min() for ind in is_ind])
+    lo_b = np.array(
+        [LPF_IND_POOL.min() if ind else LPF_CAP_POOL.min() for ind in is_ind]
+    )
     hi_b = np.array(
-        [LPF_IND_POOL.max() / 2.0 if ind else LPF_CAP_POOL.max() / 2.0 for ind in is_ind]
+        [
+            LPF_IND_POOL.max() / 2.0 if ind else LPF_CAP_POOL.max() / 2.0
+            for ind in is_ind
+        ]
     )
     x_init = np.clip(np.array(spec["seed_20m"]), lo_b * 1.05, hi_b * 0.95)
     target_margin = 3.0
@@ -561,7 +614,9 @@ def solve_joint_20m_40m_lpf(
     def obj_nlp_joint(u):
         x20 = unpack_u(u)
         bound_pen = (
-            np.sum(np.maximum(0.0, lo_b - x20) / lo_b + np.maximum(0.0, x20 - hi_b) / hi_b)
+            np.sum(
+                np.maximum(0.0, lo_b - x20) / lo_b + np.maximum(0.0, x20 - hi_b) / hi_b
+            )
             ** 2
             * 5000.0
         )
@@ -646,7 +701,9 @@ def solve_joint_20m_40m_lpf(
     for i, (ind, target) in enumerate(zip(is_ind, x20_star)):
         pool = IND_20 if ind else CAP_20
         w_dev = 1.5 if ind else 1.0
-        c_obj[offsets[i] : offsets[i] + len(pool)] = w_dev * np.abs(np.log(pool / target))
+        c_obj[offsets[i] : offsets[i] + len(pool)] = w_dev * np.abs(
+            np.log(pool / target)
+        )
     c_obj[idx_u : idx_u + Nl] = reel_penalty
     c_obj[idx_s11_20] = 20.0
     c_obj[idx_sm_20] = 15.0
@@ -712,7 +769,9 @@ def solve_joint_20m_40m_lpf(
         r_s11 = np.zeros(n_vars)
         for i, (ind, u0_i) in enumerate(zip(is_ind, u_star)):
             pool = IND_20 if ind else CAP_20
-            r_s11[offsets[i] : offsets[i] + len(pool)] = J_s11[i] * (np.log(pool) - u0_i)
+            r_s11[offsets[i] : offsets[i] + len(pool)] = J_s11[i] * (
+                np.log(pool) - u0_i
+            )
         r_s11[idx_sl] = -1.0
         rows.append(r_s11)
         lb.append(-np.inf)
@@ -758,7 +817,9 @@ def solve_joint_20m_40m_lpf(
 # PART 3: AUSFÜHRUNG & AUSGABE DER JLCPCB- UND 40m-UMBAU-STÜCKLISTEN
 # ==============================================================================
 section("1. RX AUDIO CHAIN OPTIMIZATION (20m JLCPCB Build -> 40m Tayloe 2x Add-On)")
-rx_val, rx_cls, rx_lbl = optimize_rx_audio(VAL0, CLS0, LBL0, max_par=1, cap_classes={"C0G": 0.0})
+rx_val, rx_cls, rx_lbl = optimize_rx_audio(
+    VAL0, CLS0, LBL0, max_par=1, cap_classes={"C0G": 0.0}
+)
 
 print("JLCPCB 20m Audio Filter BOM (Identical for 40m):")
 for n in RX_NAMES:
@@ -785,7 +846,7 @@ for band_lbl, c_tay in [
     )
     print(
         f"  [{band_lbl}] 128-Corner Worst-Case -> Alias: {a:+.2f} dB (limit {TARGET_ALIAS_DB:+.2f}) | "
-        f"Passband droop: {p:.3f} dB | fc_min: {fc_min/1e3:.2f} kHz | Q: {qlo:.3f}..{qhi:.3f} -> {'PASS' if ok else 'FAIL'}"
+        f"Passband droop: {p:.3f} dB | fc_min: {fc_min / 1e3:.2f} kHz | Q: {qlo:.3f}..{qhi:.3f} -> {'PASS' if ok else 'FAIL'}"
     )
 
 
@@ -910,7 +971,6 @@ def plot_joint_lpf_uq(
 
 if lpf_results:
     plot_joint_lpf_uq(lpf_results)
-
 ```
 
     

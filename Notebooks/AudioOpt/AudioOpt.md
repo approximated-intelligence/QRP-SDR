@@ -168,14 +168,14 @@ def fmt(v, is_cap):
     """Engineering-notation value string."""
     if is_cap:
         if v >= 1e-6:
-            return f"{v*1e6:.4g}u"
+            return f"{v * 1e6:.4g}u"
         if v >= 1e-9:
-            return f"{v*1e9:.4g}n"
-        return f"{v*1e12:.4g}p"
+            return f"{v * 1e9:.4g}n"
+        return f"{v * 1e12:.4g}p"
     if v >= 1e6:
-        return f"{v/1e6:.4g}M"
+        return f"{v / 1e6:.4g}M"
     if v >= 1e3:
-        return f"{v/1e3:.4g}k"
+        return f"{v / 1e3:.4g}k"
     return f"{v:.4g}"
 
 
@@ -262,7 +262,7 @@ def report(val, cls, name):
     print(
         f"  corners: {len(SIGNS)} | worst alias {a:+.2f} dB (limit {TARGET:+.2f}, "
         f"margin {TARGET - a:+.2f}) | worst passband dev {p:.3f} dB "
-        f"(limit {MAX_PASS_LOSS_DB}) | fc_min {fc_min/1e3:.2f} kHz | "
+        f"(limit {MAX_PASS_LOSS_DB}) | fc_min {fc_min / 1e3:.2f} kHz | "
         f"Q {qlo:.3f}..{qhi:.3f}"
     )
     ok = a <= TARGET and p <= MAX_PASS_LOSS_DB and Q_MIN <= qlo and qhi <= Q_MAX
@@ -270,8 +270,8 @@ def report(val, cls, name):
     am, pm, fm = monte_carlo(val, cls)
     print(
         f"  MC alias: median {np.median(am):+.2f}, p99.9 {np.percentile(am, 99.9):+.2f}, "
-        f"max {am.max():+.2f} dB | fc median {np.median(fm)/1e3:.2f}, "
-        f"p1 {np.percentile(fm, 1)/1e3:.2f} kHz"
+        f"max {am.max():+.2f} dB | fc median {np.median(fm) / 1e3:.2f}, "
+        f"p1 {np.percentile(fm, 1) / 1e3:.2f} kHz"
     )
     return ok
 
@@ -297,7 +297,7 @@ def print_bom(title, val, cls, lbl):
         t = tol(cls[n])
         print(
             f"  {n:<5} {ROLE[n]:<33} {fmt(val[n], cap):>9} {lbl[n]:<14} {cls[n]:<7} "
-            f"{t*100:>4.0f}% {fmt(val[n]*(1-t), cap):>9} {fmt(val[n]*(1+t), cap):>9}  "
+            f"{t * 100:>4.0f}% {fmt(val[n] * (1 - t), cap):>9} {fmt(val[n] * (1 + t), cap):>9}  "
             f"{val[n]:>14.6g}"
         )
     print("  " + "-" * 100)
@@ -315,14 +315,14 @@ def print_derived(title, val, cls):
     m = metrics_nom(val)
     print(f"\n{title}")
     print(
-        f"  signal gain (r_fb / (r_in + R_src)) : {gain:.2f} V/V = {20*np.log10(gain):.2f} dB "
+        f"  signal gain (r_fb / (r_in + R_src)) : {gain:.2f} V/V = {20 * np.log10(gain):.2f} dB "
         f"(R_src = {R_SOURCE_AUDIO:.2f} ohm)"
     )
     print(f"  AC-coupling HPF corner               : {f_hp:.2f} Hz")
-    print(f"  diff-amp feedback pole (pole 1)      : {f_p1/1e3:.3f} kHz")
-    print(f"  Sallen-Key f0 / Q                    : {f0/1e3:.3f} kHz / {q:.4f}")
+    print(f"  diff-amp feedback pole (pole 1)      : {f_p1 / 1e3:.3f} kHz")
+    print(f"  Sallen-Key f0 / Q                    : {f0 / 1e3:.3f} kHz / {q:.4f}")
     print(f"  cascade -3 dB corner (nominal)       : {m[2]:.3f} kHz")
-    print(f"  worst-corner fc_min                  : {fc_min/1e3:.3f} kHz")
+    print(f"  worst-corner fc_min                  : {fc_min / 1e3:.3f} kHz")
     print(
         f"  Q over tolerance corners             : {qlo:.4f} .. {qhi:.4f} "
         f"(allowed {Q_MIN}..{Q_MAX})"
@@ -488,7 +488,7 @@ def plot_analog_compare(designs, rc2_designs, fmax=24e3, include_tayloe=False):
                 lw=2,
                 ls="--",
                 color=col,
-                label=f"{name} ({'feasible' if ok else 'infeasible'}; fc {fc/1e3:.2f} kHz)",
+                label=f"{name} ({'feasible' if ok else 'infeasible'}; fc {fc / 1e3:.2f} kHz)",
             )
         ax.axvspan(
             0.3, SSB / 1e3, color="green", alpha=0.10, label="SSB voice passband"
@@ -503,7 +503,7 @@ def plot_analog_compare(designs, rc2_designs, fmax=24e3, include_tayloe=False):
         xlim=(0, fmax / 1e3),
         ylim=(-60, 3),
         xlabel="Frequency (kHz)",
-        title=f"Analog filter responses, 0-{fmax/1e3:.0f} kHz",
+        title=f"Analog filter responses, 0-{fmax / 1e3:.0f} kHz",
     )
     ax1.legend(loc="lower left", fontsize=8)
     ax2.axhline(
@@ -538,7 +538,7 @@ def ra_sweep_plot(d, lo=6.8e3, hi=14e3):
             n_infeasible += 1
     print(
         f"{d['name']}: {len(rows)} feasible / {len(ras)} E96 values of ra "
-        f"in {lo/1e3:.1f}-{hi/1e3:.1f} kOhm ({n_infeasible} rejected)"
+        f"in {lo / 1e3:.1f}-{hi / 1e3:.1f} kOhm ({n_infeasible} rejected)"
     )
     if not rows:
         print("  no feasible ra in range, nothing to plot")
@@ -586,7 +586,32 @@ def ra_sweep_plot(d, lo=6.8e3, hi=14e3):
 # 8. E-SERIES (computed) + DISCRETE POOLS
 # ============================================================
 # E3..E24 are defined by table (hand-adjusted), E48/E96/E192 by rounding 10**(k/N).
-E24 = [ 1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1, ]
+E24 = [
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.5,
+    1.6,
+    1.8,
+    2.0,
+    2.2,
+    2.4,
+    2.7,
+    3.0,
+    3.3,
+    3.6,
+    3.9,
+    4.3,
+    4.7,
+    5.1,
+    5.6,
+    6.2,
+    6.8,
+    7.5,
+    8.2,
+    9.1,
+]
 E24 = np.array(E24)
 E12 = E24[::2]
 E6 = E24[::4]
@@ -731,14 +756,14 @@ def print_rc2(name, val, cls, w, ok):
     for n in RC_NAMES:
         cap = n.startswith("C")
         print(
-            f"  {n:<3} {fmt(val[n], cap):>8} [{cls[n]}] ±{tol(cls[n])*100:.0f}%   exact {val[n]:.6g}"
+            f"  {n:<3} {fmt(val[n], cap):>8} [{cls[n]}] ±{tol(cls[n]) * 100:.0f}%   exact {val[n]:.6g}"
         )
     print(
         f"  16 corners: alias {w['alias']:+.2f} dB (limit {TARGET:+.2f}) | "
-        f"passband dev {w['pas']:.3f} dB (limit {MAX_PASS_LOSS_DB}) | fc_min {w['fc_min']/1e3:.2f} kHz"
+        f"passband dev {w['pas']:.3f} dB (limit {MAX_PASS_LOSS_DB}) | fc_min {w['fc_min'] / 1e3:.2f} kHz"
     )
     print(
-        f"  ADC residual {w['settle']*2**ADC_BITS:.3g} LSB (limit 0.5) | min C1/C2 {w['c_ratio']:.1f} (need >= 5)"
+        f"  ADC residual {w['settle'] * 2**ADC_BITS:.3g} LSB (limit 0.5) | min C1/C2 {w['c_ratio']:.1f} (need >= 5)"
     )
 
 
@@ -848,7 +873,7 @@ def optimize(
     lbl = dict(lbl)
     viol, fc, a, p = verify(val, cls)
     print(
-        f"start: viol={viol:.3f}  alias={a:+.2f} dB  pass={p:.3f} dB  fc_min={fc/1e3:.2f} kHz"
+        f"start: viol={viol:.3f}  alias={a:+.2f} dB  pass={p:.3f} dB  fc_min={fc / 1e3:.2f} kHz"
     )
 
     for it in range(1, max_iter + 1):
@@ -871,7 +896,7 @@ def optimize(
             viol2 <= 1e-9 and viol <= 1e-9 and fc2 > fc + 1.0
         )
         print(
-            f"it {it:2d}: delta={delta:.3f} margin={margin:.2f} | fc_min={fc2/1e3:6.2f} kHz "
+            f"it {it:2d}: delta={delta:.3f} margin={margin:.2f} | fc_min={fc2 / 1e3:6.2f} kHz "
             f"alias={a2:+.2f} pass={p2:.3f} viol={viol2:.3f} | "
             f"{'ACCEPT' if better else 'reject'}"
         )
@@ -897,16 +922,16 @@ print(
     f"four-phase audio source {R_SOURCE_AUDIO:.2f} ohm"
 )
 print(
-    f"Tayloe C: 20m {C_TAYLOE_20M*1e9:.2f} nF (fc {FC_TAYLOE_20M/1e6:.3f} MHz) | "
-    f"40m {C_TAYLOE_40M*1e9:.2f} nF (fc {FC_TAYLOE_40M/1e6:.3f} MHz)"
+    f"Tayloe C: 20m {C_TAYLOE_20M * 1e9:.2f} nF (fc {FC_TAYLOE_20M / 1e6:.3f} MHz) | "
+    f"40m {C_TAYLOE_40M * 1e9:.2f} nF (fc {FC_TAYLOE_40M / 1e6:.3f} MHz)"
 )
 print(
-    f"ADC: {ADC_BITS} bit, Vref {ADC_VREF:.2f} V, LSB {ADC_LSB*1e3:.4f} mV, "
-    f"C_sample {C_ADC*1e12:.0f} pF, t_acq {T_ACQ*1e9:.0f} ns, "
-    f"R_kick {R_KICK:.0f} ohm, C_kick {C_KICK*1e9:.1f} nF"
+    f"ADC: {ADC_BITS} bit, Vref {ADC_VREF:.2f} V, LSB {ADC_LSB * 1e3:.4f} mV, "
+    f"C_sample {C_ADC * 1e12:.0f} pF, t_acq {T_ACQ * 1e9:.0f} ns, "
+    f"R_kick {R_KICK:.0f} ohm, C_kick {C_KICK * 1e9:.1f} nF"
 )
 print(
-    f"Alias zone {FCRIT/1e3:.1f}-{FCRIT_HI/1e3:.1f} kHz | alias target {TARGET:+.2f} dB | "
+    f"Alias zone {FCRIT / 1e3:.1f}-{FCRIT_HI / 1e3:.1f} kHz | alias target {TARGET:+.2f} dB | "
     f"max passband droop {MAX_PASS_LOSS_DB} dB | Q window {Q_MIN}-{Q_MAX}"
 )
 
@@ -914,8 +939,8 @@ section("2. ADC SETTLING MODEL (one model for every design)")
 err, e0, tau = adc_settle_error(R_KICK, C_KICK)
 SETTLE_A_LSB = err * 2**ADC_BITS
 print(
-    f"Arch A (R_kick {R_KICK:.0f} ohm, C_kick {C_KICK*1e9:.1f} nF): charge-share {e0*100:.3f}% "
-    f"({e0*2**ADC_BITS:.1f} LSB), tau {tau*1e9:.1f} ns, residual {SETTLE_A_LSB:.3g} LSB "
+    f"Arch A (R_kick {R_KICK:.0f} ohm, C_kick {C_KICK * 1e9:.1f} nF): charge-share {e0 * 100:.3f}% "
+    f"({e0 * 2**ADC_BITS:.1f} LSB), tau {tau * 1e9:.1f} ns, residual {SETTLE_A_LSB:.3g} LSB "
     f"(limit 0.5) -> {'PASS' if err <= SETTLE_LIMIT else 'FAIL'}"
 )
 
@@ -987,7 +1012,9 @@ W = 20
 hdr = f"{'':<36}" + "".join(f"{d['name']:>{W}}" for d in DESIGNS)
 W2 = 20
 hdr2 = f"{'':<36}" + "".join(f"{d['name']:>{W2}}" for d in RC2_DESIGNS)
-print(f"alias zone {FCRIT/1e3:.1f}-{FCRIT_HI/1e3:.1f} kHz | target {TARGET:+.2f} dB\n")
+print(
+    f"alias zone {FCRIT / 1e3:.1f}-{FCRIT_HI / 1e3:.1f} kHz | target {TARGET:+.2f} dB\n"
+)
 print("Components (value [class]); a+b = two caps in parallel")
 print(hdr)
 print("-" * len(hdr))
@@ -1027,8 +1054,8 @@ print("\nPerformance")
 print(hdr)
 print("-" * len(hdr))
 row("nominal fc [kHz]", [f"{m[2]:.3f}" for m in nom])
-row("worst-corner fc [kHz]", [f"{w[2]/1e3:.3f}" for w in wc])
-row("worst-corner fc vs original", [f"{(w[2]/wc[0][2]-1)*100:+.1f}%" for w in wc])
+row("worst-corner fc [kHz]", [f"{w[2] / 1e3:.3f}" for w in wc])
+row("worst-corner fc vs original", [f"{(w[2] / wc[0][2] - 1) * 100:+.1f}%" for w in wc])
 row("nominal alias [dB]", [f"{m[0]:+.2f}" for m in nom])
 row("worst-corner alias [dB]", [f"{w[0]:+.2f}" for w in wc])
 row(f"alias margin vs {TARGET:+.2f} dB", [f"{TARGET - w[0]:+.2f}" for w in wc])
@@ -1069,10 +1096,10 @@ row2(
     [f"{TARGET - d['w']['alias']:+.2f}" for d in RC2_DESIGNS],
 )
 row2("worst-corner passband dev [dB]", [f"{d['w']['pas']:.3f}" for d in RC2_DESIGNS])
-row2("worst-corner fc [kHz]", [f"{d['w']['fc_min']/1e3:.3f}" for d in RC2_DESIGNS])
+row2("worst-corner fc [kHz]", [f"{d['w']['fc_min'] / 1e3:.3f}" for d in RC2_DESIGNS])
 row2(
     "ADC residual [LSB] (limit 0.5)",
-    [f"{d['w']['settle']*2**ADC_BITS:.3g}" for d in RC2_DESIGNS],
+    [f"{d['w']['settle'] * 2**ADC_BITS:.3g}" for d in RC2_DESIGNS],
 )
 row2("min C1/C2 (need >= 5)", [f"{d['w']['c_ratio']:.1f}" for d in RC2_DESIGNS])
 row2("signal gain [dB]", ["0.0"] * len(RC2_DESIGNS))
@@ -1102,9 +1129,9 @@ nom = [metrics_nom(d["val"]) for d in EXP]
 wc = [worst_case(d["val"], d["cls"]) for d in EXP]
 
 row3("Nominal fc [kHz]", [f"{m[2]:.3f}" for m in nom])
-row3("Worst-corner fc [kHz]", [f"{w[2]/1e3:.3f}" for w in wc])
+row3("Worst-corner fc [kHz]", [f"{w[2] / 1e3:.3f}" for w in wc])
 row3("Worst-corner alias [dB]", [f"{w[0]:+.2f}" for w in wc])
-row3("Alias margin [dB]", [f"{TARGET-w[0]:+.2f}" for w in wc])
+row3("Alias margin [dB]", [f"{TARGET - w[0]:+.2f}" for w in wc])
 row3("Worst-corner passband deviation [dB]", [f"{w[1]:.3f}" for w in wc])
 row3("Worst-case Q range", [f"{w[3]:.3f}..{w[4]:.3f}" for w in wc])
 row3(
@@ -1126,12 +1153,11 @@ print("=" * (38 + W * len(EXP)))
 print("\nNotes:")
 
 print(
-    f" - RC2 caps are limited to {RC_CMAX*1e9:.0f} nF C0G (RC_CMAX); settling assumes C1 >> C2."
+    f" - RC2 caps are limited to {RC_CMAX * 1e9:.0f} nF C0G (RC_CMAX); settling assumes C1 >> C2."
 )
 print(
     " - R_kick/C_kick are in the settling model only, not in the Arch A transfer function."
 )
-
 ```
 
     
