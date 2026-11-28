@@ -3,8 +3,8 @@
 
 # Cell 1 — Class-E coefficients derived from ideal analytical waveform
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 

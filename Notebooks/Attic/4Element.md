@@ -1,8 +1,8 @@
 ```python
 # Cell 1 — Setup and Class-E PA Harmonic Model
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.optimize import differential_evolution
 
 V_DD, P_out, f0 = 4.85, 1.65, 14.0e6

@@ -4,8 +4,8 @@
 # Nonlinear Coss / charge-based switching / energy accounting
 # ================================================================
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 

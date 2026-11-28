@@ -11,8 +11,8 @@
 # ## Cell 1 — Constants and PA harmonic model
 
 # %%
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 V_DD, P_out, f0 = 4.85, 1.65, 14.0e6
 w0 = 2 * np.pi * f0

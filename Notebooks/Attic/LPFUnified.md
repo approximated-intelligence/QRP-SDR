@@ -8,12 +8,12 @@ Changes vs v7:
 - VSWR column added to the table
 - f0 marked with vertical line on the S11 zoom
 """
-
 import math
 import warnings
-import numpy as np
-from scipy.optimize import differential_evolution, NonlinearConstraint
+
 import matplotlib.pyplot as plt
+import numpy as np
+from scipy.optimize import NonlinearConstraint, differential_evolution
 
 V_DD, P_out, R_ant = 4.85, 1.65, 50.0
 PEP_W = P_out

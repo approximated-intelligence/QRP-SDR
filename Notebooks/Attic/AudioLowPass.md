@@ -15,11 +15,10 @@ Alias rejection target derived from first principles:
     required = -BLOCKER_DBFS + (-DECODER_NOISE_DBFS) + ALIAS_BELOW_NOISE_DB
 """
 
-import numpy as np
 import matplotlib.pyplot as plt
-from scipy.signal import firwin, freqz
+import numpy as np
 from scipy.optimize import differential_evolution
-
+from scipy.signal import firwin, freqz
 
 # ============================================================
 # CONFIGURATION

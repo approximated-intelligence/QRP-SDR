@@ -2,19 +2,19 @@
 import itertools
 import time
 import warnings
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from scipy.integrate import solve_ivp
 from scipy.interpolate import PchipInterpolator
-from scipy.interpolate import make_interp_spline
 from scipy.optimize import (
+    Bounds,
+    LinearConstraint,
     brentq,
     differential_evolution,
-    minimize,
     milp,
-    LinearConstraint,
-    Bounds,
+    minimize,
 )
 from scipy.signal import firwin, freqz
 from scipy.special import erfinv
@@ -586,10 +586,8 @@ def extract_pa_harmonics_dbc(pa_res: dict, n_harmonics: int = 5) -> tuple[float,
     spec = np.abs(np.fft.rfft(sig)) / len(sig)
     p_fund = spec[1] ** 2
     return tuple(
-        (
-            float(10.0 * np.log10(spec[k] ** 2 / (p_fund + 1e-30) + 1e-18))
-            for k in range(2, n_harmonics + 1)
-        )
+        float(10.0 * np.log10(spec[k] ** 2 / (p_fund + 1e-30) + 1e-18))
+        for k in range(2, n_harmonics + 1)
     )
 
 
@@ -1001,34 +999,9 @@ def plot_pa_waveforms(pa_res: dict, f0: float) -> None:
         ax[4].plot(ph, h["Coss"] * 1000000000000.0, col, lw=lw, label=lab)
     ax[0].axhline(PA_SPEC["VDD"], color="gray", ls=":")
     ax[0].set_ylabel("VDS (V)")
-    ax[0].set_title(
-        "V_turnon: "
-        + ", ".join(
-            (
-                f"{k}={pa_res[k]['h']['v_turnon'] * 1000.0:.0f}mV"
-                for k in (
-                    "T1_A_20m",
-                    "T1_A_40m",
-                    "T1_B_20m",
-                    "T1_B_40m",
-                    "T2_A_20m",
-                    "T2_B_20m",
-                )
-            )
-        )
-    )
     ax[1].set_ylabel("Load current (A)")
     ax[2].axhline(PA_SPEC["ID_MAX"], color="red", ls=":", alpha=0.6)
     ax[2].set_ylabel("Switch current (A)")
-    ax[2].set_title(
-        "Peak i_sw: "
-        + ", ".join(
-            (
-                f"{k}={np.max(pa_res[k]['h']['i_sw']):.2f}A"
-                for k in ("T1_A_20m", "T1_B_20m", "T2_A_20m", "T2_B_20m")
-            )
-        )
-    )
     ax[3].set_ylabel("Drain charge (pC)")
     ax[4].set_ylabel("Coss (pF)")
     ax[4].set_xlabel("Phase (half-cycle units)")
@@ -1036,7 +1009,29 @@ def plot_pa_waveforms(pa_res: dict, f0: float) -> None:
         a_i.legend(fontsize=7)
         a_i.grid(alpha=0.3)
     plt.tight_layout()
+    print_title(
+        "V_turnon: "
+        + ", ".join(
+            f"{k}={pa_res[k]['h']['v_turnon'] * 1000.0:.0f}mV"
+            for k in (
+                "T1_A_20m",
+                "T1_A_40m",
+                "T1_B_20m",
+                "T1_B_40m",
+                "T2_A_20m",
+                "T2_B_20m",
+            )
+        )
+        + " | Peak i_sw: "
+        + ", ".join(
+            f"{k}={np.max(pa_res[k]['h']['i_sw']):.2f}A"
+            for k in ("T1_A_20m", "T1_B_20m", "T2_A_20m", "T2_B_20m")
+        )
+    )
     plt.show()
+    print_caption(
+        "Steady-state Class-E PA half-cycle waveforms (VDS, load current, switch current, drain charge, and nonlinear Coss) comparing baseline Sokal designs (A, X) against 20m/40m discrete MILP candidates (T1_A..T2_B)."
+    )
 
 
 def plot_pa_power(pa_res: dict, f0: float) -> None:
@@ -1071,7 +1066,6 @@ def plot_pa_power(pa_res: dict, f0: float) -> None:
         ax[1].plot(ph, e_cap * 1000000000.0, col, lw=lw, label=lab)
         ax[2].plot(ph, p_src - p_sw - p_load, col, lw=lw, label=lab)
     ax[0].set_ylabel("Power (W)")
-    ax[0].set_title("Instantaneous Power Flow")
     ax[0].legend(fontsize=6, ncol=2)
     ax[0].grid(alpha=0.3)
     ax[1].set_ylabel("Stored Energy (nJ)")
@@ -1082,7 +1076,11 @@ def plot_pa_power(pa_res: dict, f0: float) -> None:
     ax[2].legend(fontsize=7)
     ax[2].grid(alpha=0.3)
     plt.tight_layout()
+    print_title("Instantaneous Power Flow")
     plt.show()
+    print_caption(
+        "Instantaneous Class-E PA power balance (supply power P_src, switch conduction loss P_sw, stored shunt energy, and cycle power residual) across baseline and 20m/40m ZVS+ZDS optimized operating points."
+    )
 
 
 def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
@@ -1096,16 +1094,14 @@ def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
     ax[0, 0].plot(
         vp, coss_tab(vp) * 1000000000000.0, "C3-", label="Table (real device)"
     )
-    ax[0, 0].set(xlabel="VDS (V)", ylabel="Coss (pF)", title="Fig 5: Coss vs VDS")
+    ax[0, 0].set(xlabel="VDS (V)", ylabel="Coss (pF)")
     ax[0, 0].legend(fontsize=8)
     ax[0, 0].grid(alpha=0.3)
     tj = np.linspace(0.0, 150.0, 100)
     ax[0, 1].plot(DS_FIG8_TJ, DS_FIG8_RDS_NORM, "ko-", label="Datasheet points")
     ax[0, 1].plot(tj, _RDS_CURVE(tj), "C0--", label="PCHIP Interp")
     ax[0, 1].axvline(75.0, color="red", ls=":", label="Op point (75C)")
-    ax[0, 1].set(
-        xlabel="Tj (°C)", ylabel="Normalized RDS(on)", title="Fig 8: RDS(on) vs Temp"
-    )
+    ax[0, 1].set(xlabel="Tj (°C)", ylabel="Normalized RDS(on)")
     ax[0, 1].legend(fontsize=8)
     ax[0, 1].grid(alpha=0.3)
     ds_fig10_vds = np.array([1.0, 10.0, 100.0])
@@ -1120,16 +1116,14 @@ def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
             markersize=8,
             label=k,
         )
-    ax[0, 2].set(xlabel="VDS (V)", ylabel="ID (A)", title="Fig 10: SOA")
+    ax[0, 2].set(xlabel="VDS (V)", ylabel="ID (A)")
     ax[0, 2].legend(fontsize=8)
     ax[0, 2].grid(alpha=0.3)
     ds_fig11_t = np.array([1e-06, 1e-05, 0.0001, 0.001, 0.01, 0.1])
     ds_fig11_zjc = np.array([0.001, 0.01, 0.1, 0.4, 1.0, 2.0])
     ax[1, 0].loglog(ds_fig11_t, ds_fig11_zjc, "ko-", label="ZJC")
     ax[1, 0].axvline(t_per / 2.0, color="red", ls=":", label="14MHz Half-Period")
-    ax[1, 0].set(
-        xlabel="Pulse Width (s)", ylabel="Zth (°C/W)", title="Fig 11: Thermal Response"
-    )
+    ax[1, 0].set(xlabel="Pulse Width (s)", ylabel="Zth (°C/W)")
     ax[1, 0].legend(fontsize=8)
     ax[1, 0].grid(alpha=0.3)
     ds_fig1_vds = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0])
@@ -1142,18 +1136,22 @@ def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
     ax[1, 1].plot(
         ds_fig1_vds, [0.0, 0.75, 1.2, 1.6, 1.9, 2.1, 2.3], "C2-", label="VGS=3V"
     )
-    ax[1, 1].set(
-        xlabel="VDS (V)", ylabel="ID (A)", title="Fig 1: Output Characteristics"
-    )
+    ax[1, 1].set(xlabel="VDS (V)", ylabel="ID (A)")
     ax[1, 1].legend(fontsize=8)
     ax[1, 1].grid(alpha=0.3)
     ds_fig6_qg = np.array([0.0, 0.032, 0.055, 0.115])
     ds_fig6_vgs = np.array([0.0, 2.2, 2.2, 5.0])
     ax[1, 2].plot(ds_fig6_qg * 1000.0, ds_fig6_vgs, "C4-")
-    ax[1, 2].set(xlabel="QG (nC)", ylabel="VGS (V)", title="Fig 6: Gate Charge")
+    ax[1, 2].set(xlabel="QG (nC)", ylabel="VGS (V)")
     ax[1, 2].grid(alpha=0.3)
     plt.tight_layout()
+    print_title(
+        "EPC2037 Datasheet Curves: Fig 5 Coss | Fig 8 RDS(on) | Fig 10 SOA | Fig 11 Zth | Fig 1 Output | Fig 6 Gate Charge"
+    )
     plt.show()
+    print_caption(
+        "EPC2037 eGaN FET datasheet curves (nonlinear Coss, normalized RDS(on) vs. Tj, SOA with simulated peak operating points, transient thermal impedance Zth, output characteristics, and gate charge)."
+    )
 
 
 LPF_CAP_POOL = expand_series("E24", (1e-12, 1e-11, 1e-10, 1e-09), 4.7e-12, 4.7e-09)
@@ -1178,6 +1176,19 @@ TOPO_SPECS = {
         "color": "#d97706",
     },
 }
+LPF_PARASITICS = {
+    "ideal": {"label": "Ideal (0 nH)", "l_esl": 0.0, "f_srf_base": np.inf},
+    "tight_4l": {
+        "label": "Tight 4-Layer (1.0 nH)",
+        "l_esl": 1e-09,
+        "f_srf_base": 550000000.0,
+    },
+    "conservative": {
+        "label": "Conservative (2.8 nH)",
+        "l_esl": 2.8e-09,
+        "f_srf_base": 220000000.0,
+    },
+}
 
 
 def eval_abcd_vec(
@@ -1188,21 +1199,27 @@ def eval_abcd_vec(
     zl: float = 50.0,
     q_l: float = 60.0,
     q_c: float = 1000.0,
-    ideal=False,
+    ideal: bool = False,
+    parasitic: str = "conservative",
 ) -> tuple[np.ndarray, np.ndarray]:
     w = (2.0 * np.pi * freqs)[None, :]
-    n_runs, n_freq = (x_mat.shape[0], freqs.shape[0])
+    n_runs, n_freq = (len(x_mat), len(freqs))
     a_mat = np.ones((n_runs, n_freq), dtype=complex)
     b_mat = np.zeros((n_runs, n_freq), dtype=complex)
     c_mat = np.zeros((n_runs, n_freq), dtype=complex)
     d_mat = np.ones((n_runs, n_freq), dtype=complex)
-    l_esl_trace = 0.0 if ideal else 8e-10 + 2e-09
+    p_key = "ideal" if ideal else parasitic
+    cfg = LPF_PARASITICS[p_key]
+    l_esl_trace = float(cfg["l_esl"])
+    f_srf_base = float(cfg["f_srf_base"])
 
     def ind_with_srf(l_val: np.ndarray) -> np.ndarray:
-        f_srf = 220000000.0 * np.sqrt(1e-07 / np.maximum(l_val[:, None], 1e-12))
-        c_par = 1.0 / ((2.0 * np.pi * f_srf) ** 2 * l_val[:, None])
         z_l = w * l_val[:, None] / q_l + 1j * w * l_val[:, None]
-        return z_l if ideal else 1.0 / (1.0 / z_l + 1j * w * c_par)
+        if not np.isfinite(f_srf_base) or l_esl_trace == 0.0:
+            return z_l
+        f_srf = f_srf_base * np.sqrt(1e-07 / np.maximum(l_val[:, None], 1e-12))
+        c_par = 1.0 / ((2.0 * np.pi * f_srf) ** 2 * l_val[:, None])
+        return 1.0 / (1.0 / z_l + 1j * w * c_par)
 
     def sh_c(c_val: np.ndarray) -> None:
         nonlocal a_mat, b_mat, c_mat, d_mat
@@ -1227,25 +1244,29 @@ def eval_abcd_vec(
         b_mat = a_mat * z + b_mat
         d_mat = c_mat * z + d_mat
 
+    cols = list(x_mat.T)
     match topo:
         case "LMatch_WB2CBA":
-            sh_c(x_mat[:, 0])
-            ser_l(x_mat[:, 1])
-            sh_c(x_mat[:, 2])
-            ser_l(x_mat[:, 3])
-            sh_c(x_mat[:, 4])
-            ser_l(x_mat[:, 5])
-            sh_c(x_mat[:, 6])
+            c_m, l_m, c_1, l_2, c_3, l_4, c_5 = cols
+            sh_c(c_m)
+            ser_l(l_m)
+            sh_c(c_1)
+            ser_l(l_2)
+            sh_c(c_3)
+            ser_l(l_4)
+            sh_c(c_5)
         case "JA2GQP":
-            sh_c(x_mat[:, 0])
-            notch_lc(x_mat[:, 1], x_mat[:, 2])
-            sh_c(x_mat[:, 3])
-            notch_lc(x_mat[:, 4], x_mat[:, 5])
-            sh_c(x_mat[:, 6])
+            c_1, l_1, c_2, c_3, l_2, c_4, c_5 = cols
+            sh_c(c_1)
+            notch_lc(l_1, c_2)
+            sh_c(c_3)
+            notch_lc(l_2, c_4)
+            sh_c(c_5)
         case "4Element":
-            sh_c(x_mat[:, 0])
-            notch_lc(x_mat[:, 1], x_mat[:, 2])
-            sh_c(x_mat[:, 3])
+            c_1, l_2, c_2, c_3 = cols
+            sh_c(c_1)
+            notch_lc(l_2, c_2)
+            sh_c(c_3)
         case _:
             raise ValueError(f"Unknown LPF topology: {topo}")
     denom = a_mat * zl + b_mat + c_mat * zs * zl + d_mat * zs
@@ -1264,7 +1285,8 @@ def eval_lpf_band(
     harm_dbc: tuple[float, ...] = (-17.6, -31.1, -43.0, -46.0),
     q_l: float = 60.0,
     fcc_limit: float = -43.0,
-    ideal=False,
+    ideal: bool = False,
+    parasitic: str = "conservative",
 ) -> tuple[float, float, float, float, float]:
     freqs = np.array(
         [f0, 0.94 * f0, 1.06 * f0] + [k * f0 for k in range(2, 2 + len(harm_dbc))]
@@ -1277,15 +1299,18 @@ def eval_lpf_band(
         zl=zl,
         q_l=q_l,
         ideal=ideal,
+        parasitic=parasitic,
     )
-    margins = [
-        fcc_limit - (hl + float(s21[0, 3 + idx])) for idx, hl in enumerate(harm_dbc)
-    ]
+    row_s21 = next(iter(s21))
+    row_s11 = next(iter(s11))
+    s21_f0, _, _, *s21_harm = list(row_s21)
+    s11_f0, s11_lo, s11_hi, *_ = list(row_s11)
+    margins = [fcc_limit - (hl + float(sh)) for hl, sh in zip(harm_dbc, s21_harm)]
     return (
-        float(s21[0, 0]),
-        float(s11[0, 0]),
-        float(s11[0, 1]),
-        float(s11[0, 2]),
+        float(s21_f0),
+        float(s11_f0),
+        float(s11_lo),
+        float(s11_hi),
         float(min(margins)),
     )
 
@@ -1299,12 +1324,13 @@ def run_lpf_mc(
     harm_dbc: tuple[float, ...] = (-17.6, -31.1, -43.0, -46.0),
     q_l: float = 60.0,
     fcc_limit: float = -43.0,
-    tol_c=0.02,
-    tol_l=0.05,
-    cap_cls="C0G2",
-    ind_cls="C0G2",
-    ideal=False,
-    n_runs=5000,
+    tol_c: float = 0.02,
+    tol_l: float = 0.05,
+    cap_cls: str = "C0G2",
+    ind_cls: str = "C0G2",
+    ideal: bool = False,
+    parasitic: str = "conservative",
+    n_runs: int = 5000,
 ) -> tuple[float, float, float]:
     rng = np.random.default_rng(42)
     x_arr = np.asarray(x_nom, dtype=float)
@@ -1316,7 +1342,7 @@ def run_lpf_mc(
     )
     freqs = np.array([f0] + [k * f0 for k in range(2, 2 + len(harm_dbc))])
     s21_db, s11_db = eval_abcd_vec(
-        topo, x_mc, freqs, zs=zs, zl=zl, q_l=q_l, ideal=ideal
+        topo, x_mc, freqs, zs=zs, zl=zl, q_l=q_l, ideal=ideal, parasitic=parasitic
     )
     margins = fcc_limit - (np.asarray(harm_dbc)[None, :] + s21_db[:, 1:])
     return (
@@ -1341,6 +1367,7 @@ def solve_joint_lpf_mip(
     max_reels: int | None = 1,
     reel_penalty: float = 0.35,
     conv_mode: str = "DBL_LC",
+    parasitic: str = "conservative",
 ) -> dict | None:
     """
     Fixed discrete component selection for all 4 20m -> 40m conversion modes:
@@ -1381,22 +1408,18 @@ def solve_joint_lpf_mip(
     ):
         lo_arr = np.array(
             [
-                (
-                    (fixed_inds[i] if fixed_inds is not None else ind_base.min())
-                    if ind
-                    else cap_base.min() + (TRIM_LPF_C1_MID if i == 0 else 0.0)
-                )
+                (fixed_inds[i] if fixed_inds is not None else ind_base.min())
+                if ind
+                else cap_base.min() + (TRIM_LPF_C1_MID if i == 0 else 0.0)
                 for i, ind in enumerate(is_ind)
             ]
         )
         hi_arr = np.array(
             [
-                (
-                    (fixed_inds[i] if fixed_inds is not None else ind_base.max())
-                    if ind
-                    else max_caps_per_node * cap_base.max()
-                    + (TRIM_LPF_C1_MID if i == 0 else 0.0)
-                )
+                (fixed_inds[i] if fixed_inds is not None else ind_base.max())
+                if ind
+                else max_caps_per_node * cap_base.max()
+                + (TRIM_LPF_C1_MID if i == 0 else 0.0)
                 for i, ind in enumerate(is_ind)
             ]
         )
@@ -1414,11 +1437,9 @@ def solve_joint_lpf_mip(
         c_pool = np.array(c_cands)
         c1_pool = c_pool + TRIM_LPF_C1_MID
         c1_lbls = [
-            (
-                f"{lbl}+trim({fmt_eng(TRIM_LPF_C1_MID, 'F')})"
-                if TRIM_LPF_C1_MID > 0
-                else lbl
-            )
+            f"{lbl}+trim({fmt_eng(TRIM_LPF_C1_MID, 'F')})"
+            if TRIM_LPF_C1_MID > 0
+            else lbl
             for lbl in c_lbls
         ]
 
@@ -1437,9 +1458,15 @@ def solve_joint_lpf_mip(
     target_margin = 3.0
 
     def real_notch_freq(l_val, c_val):
-        f_srf = 220000000.0 * np.sqrt(1e-07 / np.maximum(l_val, 1e-12))
-        c_par = 1.0 / ((2.0 * np.pi * f_srf) ** 2 * l_val)
-        l_eff = l_val + 2.8e-09
+        cfg = LPF_PARASITICS[parasitic]
+        l_esl = float(cfg["l_esl"])
+        f_srf_base = float(cfg["f_srf_base"])
+        if not np.isfinite(f_srf_base) or l_esl == 0.0:
+            c_par = 0.0
+        else:
+            f_srf = f_srf_base * np.sqrt(1e-07 / np.maximum(l_val, 1e-12))
+            c_par = 1.0 / ((2.0 * np.pi * f_srf) ** 2 * l_val)
+        l_eff = l_val + l_esl
         c_eff = c_val + c_par
         return 1.0 / (2.0 * np.pi * np.sqrt(l_eff * c_eff))
 
@@ -1813,11 +1840,24 @@ def solve_joint_lpf_mip(
                 log_lc = -2.0 * np.log(2.0 * np.pi * f_n)
                 pl, _ = get_pool(idx_l)
                 pc, _ = get_pool(idx_c)
-                pl_eff = pl + 2.8e-09
-                c_par_avg = float(
-                    np.mean(
-                        1.0
-                        / ((2.0 * np.pi * 220000000.0 * np.sqrt(1e-07 / pl)) ** 2 * pl)
+                pl_eff = pl + float(LPF_PARASITICS[parasitic]["l_esl"])
+                c_par_avg = (
+                    0.0
+                    if not np.isfinite(float(LPF_PARASITICS[parasitic]["f_srf_base"]))
+                    else float(
+                        np.mean(
+                            1.0
+                            / (
+                                (
+                                    2.0
+                                    * np.pi
+                                    * float(LPF_PARASITICS[parasitic]["f_srf_base"])
+                                    * np.sqrt(1e-07 / pl)
+                                )
+                                ** 2
+                                * pl
+                            )
+                        )
                     )
                 )
                 pc_eff = pc + c_par_avg
@@ -1870,7 +1910,7 @@ def solve_joint_lpf_mip(
                 ks = int(np.argmax(v[offsets[i] : offsets[i] + len(pool)]))
                 x_d.append(float(pool.item(ks)))
                 lbl_d.append(lbls[ks])
-            reels = len(set((x_d[i] for i in ind_indices)))
+            reels = len(set(x_d[i] for i in ind_indices))
             sc_cur = exact_discrete_score(np.array(x_d))
             if sc_cur < best_score:
                 best_score = sc_cur
@@ -1932,8 +1972,8 @@ def solve_joint_lpf_mip(
             return None
         x40_disc, labels_40, _ = res40
         n_reels = len(
-            set((x20_disc[i] for i in ind_indices))
-            | set((x40_disc[i] for i in ind_indices))
+            set(x20_disc[i] for i in ind_indices)
+            | set(x40_disc[i] for i in ind_indices)
         )
     return {
         "topo": topo,
@@ -1945,16 +1985,48 @@ def solve_joint_lpf_mip(
         "labels_40": labels_40,
         "n_reels": n_reels,
         "metrics_20": eval_lpf_band(
-            topo, x20_disc, f20, zs_20, zl, harm_dbc, q_l_20, fcc_limit
+            topo,
+            x20_disc,
+            f20,
+            zs_20,
+            zl,
+            harm_dbc,
+            q_l_20,
+            fcc_limit,
+            parasitic=parasitic,
         ),
         "mc_20": run_lpf_mc(
-            topo, x20_disc, f20, zs_20, zl, harm_dbc, q_l_20, fcc_limit
+            topo,
+            x20_disc,
+            f20,
+            zs_20,
+            zl,
+            harm_dbc,
+            q_l_20,
+            fcc_limit,
+            parasitic=parasitic,
         ),
         "metrics_40": eval_lpf_band(
-            topo, x40_disc, f40, zs_40, zl, harm_dbc, q_l_40, fcc_limit
+            topo,
+            x40_disc,
+            f40,
+            zs_40,
+            zl,
+            harm_dbc,
+            q_l_40,
+            fcc_limit,
+            parasitic=parasitic,
         ),
         "mc_40": run_lpf_mc(
-            topo, x40_disc, f40, zs_40, zl, harm_dbc, q_l_40, fcc_limit
+            topo,
+            x40_disc,
+            f40,
+            zs_40,
+            zl,
+            harm_dbc,
+            q_l_40,
+            fcc_limit,
+            parasitic=parasitic,
         ),
         "metrics_20_id": eval_lpf_band(
             topo, x20_disc, f20, zs_20, zl, harm_dbc, q_l_20, fcc_limit, ideal=True
@@ -1971,6 +2043,14 @@ def solve_joint_lpf_mip(
     }
 
 
+def print_title(title: str) -> None:
+    print(f"\n--- {title} ---")
+
+
+def print_caption(caption: str) -> None:
+    print(f"Figure Caption: {caption}\n")
+
+
 def plot_joint_lpf_uq(
     results_by_key: dict[str, dict],
     zs_20: float = 50.0,
@@ -1980,13 +2060,16 @@ def plot_joint_lpf_uq(
     fcc_limit: float = -43.0,
     q_l_20: float = 60.0,
     q_l_40: float = 45.0,
-    tol_val: float = 0.05,
+    cap_cls: str = "C0G2",
+    ind_cls: str = "C0G2",
     n_runs: int = 2000,
 ) -> None:
     rng = np.random.default_rng(42)
     mode_styles = {"1R_1C": "-", "1R_2C": "--", "MR_1C": "-.", "MR_2C": ":"}
-    first_item = next(iter(results_by_key.values()))
+    first_item = next(iter(next(iter(results_by_key.values())).values()))
     conv_tag = "L fest, 4x C" if first_item.get("cap_only", False) else "2x L, 2x C"
+    tol_tag = f"C:{cap_cls} ±{tol(cap_cls) * 100:.0f}%, L:{ind_cls} ±{tol(ind_cls) * 100:.0f}%"
+    parasitic_keys = ["ideal", "tight_4l", "conservative"]
     band_cfg = [
         (
             f"20m Base Build (14.175 MHz, Q=60, {zs_20:.2f}Ω → {zl:.0f}Ω)",
@@ -2006,67 +2089,96 @@ def plot_joint_lpf_uq(
     for band_title, f0, x_key, zs_band, q_l_band in band_cfg:
         freqs = np.linspace(0.7 * f0, 5.5 * f0, 1800)
         f_mhz = freqs / 1000000.0
-        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10.5))
-        for label, item in results_by_key.items():
-            topo = item["topo"]
-            col = TOPO_SPECS[topo]["color"]
-            ls_med = next(
-                (st for tag, st in mode_styles.items() if label.endswith("_" + tag)),
-                "-",
+        print_title(f"{band_title} — 3-Corner Parasitic Sweep ({tol_tag})")
+        fig, axes = plt.subplots(3, 2, figsize=(15, 13.5), sharex="col")
+        for r_idx, p_key in enumerate(parasitic_keys):
+            ax1, ax2 = axes[r_idx]
+            p_lbl = LPF_PARASITICS[p_key]["label"]
+            for label, item in results_by_key[p_key].items():
+                topo = item["topo"]
+                col = TOPO_SPECS[topo]["color"]
+                ls_med = next(
+                    (
+                        st
+                        for tag, st in mode_styles.items()
+                        if label.endswith("_" + tag)
+                    ),
+                    "-",
+                )
+                x_arr = np.asarray(item[x_key], dtype=float)
+                tols = np.array(
+                    [
+                        tol(ind_cls) if ind else tol(cap_cls)
+                        for ind in TOPO_SPECS[topo]["is_ind"]
+                    ]
+                )
+                x_mc = x_arr[None, :] * rng.uniform(
+                    1.0 - tols[None, :], 1.0 + tols[None, :], (n_runs, len(x_arr))
+                )
+                s21, s11 = eval_abcd_vec(
+                    topo, x_mc, freqs, zs=zs_band, zl=zl, q_l=q_l_band, parasitic=p_key
+                )
+                s21_nom, s11_nom = eval_abcd_vec(
+                    topo,
+                    x_arr[None, :],
+                    freqs,
+                    zs=zs_band,
+                    zl=zl,
+                    q_l=q_l_band,
+                    parasitic=p_key,
+                )
+                p5_21, p50_21, p95_21 = np.percentile(s21, (5, 50, 95), axis=0)
+                p5_11, p50_11, p95_11 = np.percentile(s11, (5, 50, 95), axis=0)
+                lbl_base = f"{label} ({item['n_reels']}R, ${3 * item['n_reels']})"
+                ax1.fill_between(f_mhz, p5_21, p95_21, alpha=0.14, color=col)
+                ax1.plot(f_mhz, next(iter(s21_nom)), "--", color=col, lw=0.9)
+                ax1.plot(f_mhz, p50_21, color=col, ls=ls_med, lw=1.9, label=lbl_base)
+                ax2.fill_between(f_mhz, p5_11, p95_11, alpha=0.14, color=col)
+                ax2.plot(f_mhz, next(iter(s11_nom)), "--", color=col, lw=0.9)
+                ax2.plot(f_mhz, p50_11, color=col, ls=ls_med, lw=1.9, label=lbl_base)
+            for n in range(1, 6):
+                ax1.axvline(n * f0 / 1000000.0, color="grey", ls=":", alpha=0.5)
+            harm_freqs = [k * f0 / 1000000.0 for k in range(2, 2 + len(harm_dbc))]
+            req_atten = [fcc_limit - hl for hl in harm_dbc]
+            ax1.scatter(
+                harm_freqs,
+                req_atten,
+                color="#dc2626",
+                marker="v",
+                s=85,
+                zorder=6,
+                label="FCC -43 dBc Limit",
             )
-            x_arr = np.asarray(item[x_key], dtype=float)
-            x_mc = x_arr[None, :] * rng.uniform(
-                1.0 - tol_val, 1.0 + tol_val, (n_runs, len(x_arr))
+            ax1.set(
+                xlim=(0.7 * f0 / 1000000.0, 5.5 * f0 / 1000000.0),
+                ylim=(-85, 3),
+                ylabel=f"[{p_lbl}]\nS21 (dB)",
             )
-            s21, s11 = eval_abcd_vec(topo, x_mc, freqs, zs=zs_band, zl=zl, q_l=q_l_band)
-            s21_nom, s11_nom = eval_abcd_vec(
-                topo, x_arr[None, :], freqs, zs=zs_band, zl=zl, q_l=q_l_band
+            ax1.grid(alpha=0.3)
+            ax2.axhline(
+                -20.0, color="red", ls="--", lw=1.3, label="S11 Target (-20 dB)"
             )
-            p5_21, p50_21, p95_21 = np.percentile(s21, [5, 50, 95], axis=0)
-            p5_11, p50_11, p95_11 = np.percentile(s11, [5, 50, 95], axis=0)
-            lbl_base = f"{label} ({item['n_reels']}R, ${3 * item['n_reels']})"
-            ax1.fill_between(f_mhz, p5_21, p95_21, alpha=0.14, color=col)
-            ax1.plot(f_mhz, s21_nom[0], "--", color=col, lw=0.9)
-            ax1.plot(f_mhz, p50_21, color=col, ls=ls_med, lw=1.9, label=lbl_base)
-            ax2.fill_between(f_mhz, p5_11, p95_11, alpha=0.14, color=col)
-            ax2.plot(f_mhz, s11_nom[0], "--", color=col, lw=0.9)
-            ax2.plot(f_mhz, p50_11, color=col, ls=ls_med, lw=1.9, label=lbl_base)
-        for n in range(1, 6):
-            ax1.axvline(n * f0 / 1000000.0, color="grey", ls=":", alpha=0.5)
-        harm_freqs = [k * f0 / 1000000.0 for k in range(2, 2 + len(harm_dbc))]
-        req_atten = [fcc_limit - hl for hl in harm_dbc]
-        ax1.scatter(
-            harm_freqs,
-            req_atten,
-            color="#dc2626",
-            marker="v",
-            s=85,
-            zorder=6,
-            label="FCC -43 dBc Limit",
-        )
-        ax1.set(
-            xlim=(0.7 * f0 / 1000000.0, 5.5 * f0 / 1000000.0),
-            ylim=(-85, 3),
-            xlabel="Frequency (MHz)",
-            ylabel="S21 (dB)",
-            title=f"{band_title} — S21 Harmonic Attenuation (±5% MC)",
-        )
-        ax1.grid(alpha=0.3)
-        ax1.legend(loc="lower left", fontsize=8.0, ncol=2)
-        ax2.axhline(-20.0, color="red", ls="--", lw=1.3, label="S11 Target (-20 dB)")
-        ax2.axhline(-15.0, color="#64748b", ls=":", lw=1.2, label="S11 Limit (-15 dB)")
-        ax2.axvline(f0 / 1000000.0, color="black", ls=":", alpha=0.6)
-        ax2.set(
-            xlim=(0.95 * f0 / 1000000.0, 1.05 * f0 / 1000000.0),
-            ylim=(-55, 0),
-            xlabel="Frequency (MHz)",
-            ylabel="S11 (dB)",
-            title=f"{band_title} — Passband Return Loss S11 (±5% MC)",
-        )
-        ax2.grid(alpha=0.3)
-        ax2.legend(loc="lower right", fontsize=8.0, ncol=2)
+            ax2.axhline(
+                -15.0, color="#64748b", ls=":", lw=1.2, label="S11 Limit (-15 dB)"
+            )
+            ax2.axvline(f0 / 1000000.0, color="black", ls=":", alpha=0.6)
+            ax2.set(
+                xlim=(0.95 * f0 / 1000000.0, 1.05 * f0 / 1000000.0),
+                ylim=(-55, 0),
+                ylabel="S11 (dB)",
+            )
+            ax2.grid(alpha=0.3)
+            if r_idx == 0:
+                ax1.legend(loc="lower left", fontsize=7.5, ncol=2)
+                ax2.legend(loc="lower right", fontsize=7.5, ncol=2)
+            if r_idx == 2:
+                ax1.set_xlabel("Frequency (MHz)")
+                ax2.set_xlabel("Frequency (MHz)")
         plt.tight_layout()
         plt.show()
+        print_caption(
+            f"TX match + harmonic LPF Monte Carlo sweep ({tol_tag}) for {band_title}: rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right)."
+        )
 
 
 FS, FS1, FS2, FSOUT = (192000.0, 48000.0, 24000.0, 8000.0)
@@ -2098,6 +2210,8 @@ PASSIVE_MODEL = {
     "X5R": (0.2, 0.95),
     "R1pct": (0.01, 0.99),
     "L10pct": (0.1, 0.95),
+    "L5pct": (0.05, 0.99),
+    "L2pct": (0.02, 0.99),
 }
 CAP_CLASSES = {"C0G": 0.0, "C0G2": 0.15, "C0G1": 0.5}
 PAR_COST = 0.04
@@ -2422,7 +2536,7 @@ def rx_solve_step(
         n: [c for c in cands[n] if abs(np.log(c["v"] / val[n])) <= delta]
         for n in RX_OPT
     }
-    if any((not sel[n] for n in RX_OPT)):
+    if any(not sel[n] for n in RX_OPT):
         return None
     off, cur = ({}, 0)
     for n in RX_OPT:
@@ -2459,7 +2573,7 @@ def rx_solve_step(
                     j_mat[ix[n], mi] * dx + abs(j_mat[ix[n], mi]) * cd["tol"]
                 )
         r[slack] = -1.0
-        const = sum((abs(j_mat[ix[n], mi]) * tol(cls[n]) for n in fixed))
+        const = sum(abs(j_mat[ix[n], mi]) * tol(cls[n]) for n in fixed)
         rows.append(r)
         lo.append(-np.inf)
         hi.append(limit - m0[mi] - const)
@@ -2513,7 +2627,7 @@ def optimize_rx_audio(
         v2 = {**val, **{n: pick[n]["v"] for n in RX_OPT}}
         c2 = {**cls, **{n: pick[n]["cls"] for n in RX_OPT}}
         if all(
-            (np.isclose(v2[n], val[n], rtol=1e-09) and c2[n] == cls[n] for n in RX_OPT)
+            np.isclose(v2[n], val[n], rtol=1e-09) and c2[n] == cls[n] for n in RX_OPT
         ):
             break
         viol2, fc2, _, _ = rx_verify(v2, c2, r_src_audio, c_tayloe=C_TAYLOE_20M)
@@ -2711,12 +2825,7 @@ def plot_rx_uq(
         lw=1.2,
         label=f"Alias target ({TARGET_ALIAS:.2f} dB)",
     )
-    ax1.set(
-        xlim=(0.01, 250.0),
-        ylim=(-165.0, 5.0),
-        xlabel="Frequency (kHz)",
-        title=f"{name} — Complete RX Chain UQ",
-    )
+    ax1.set(xlim=(0.01, 250.0), ylim=(-165.0, 5.0), xlabel="Frequency (kHz)")
     ax1.legend(loc="lower left", fontsize=8.5)
     ax2.axvspan(
         0.3, SSB / 1000.0, color="green", alpha=0.12, label="SSB voice passband"
@@ -2729,15 +2838,16 @@ def plot_rx_uq(
         label=f"Max droop (-{MAX_PASS_LOSS_DB} dB)",
     )
     ax2.set_xscale("log")
-    ax2.set(
-        xlim=(0.01, 6.0),
-        ylim=(-10.0, 1.0),
-        xlabel="Frequency (kHz, log)",
-        title="Decoder Passband & AC-Coupling HPF UQ",
-    )
+    ax2.set(xlim=(0.01, 6.0), ylim=(-10.0, 1.0), xlabel="Frequency (kHz, log)")
     ax2.legend(loc="lower right", fontsize=8.5)
     plt.tight_layout()
+    print_title(
+        f"{name} — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ"
+    )
     plt.show()
+    print_caption(
+        f"Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for {name}: full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom)."
+    )
 
 
 def plot_ra_sweep(
@@ -2794,11 +2904,14 @@ def plot_ra_sweep(
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
     ax1.legend(h1 + h2, l1 + l2, loc="best")
-    plt.title(
+    plt.tight_layout()
+    print_title(
         f"Bandwidth vs Alias Rejection (Feasible E96 RA Values) — {design['name']}"
     )
-    plt.tight_layout()
     plt.show()
+    print_caption(
+        f"Feasible E96 Sallen-Key resistor (RA) sweep for {design['name']}, trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection."
+    )
 
 
 def plot_rx_analog_compare(
@@ -2844,12 +2957,7 @@ def plot_rx_analog_compare(
         )
         ax.grid(True, which="both", alpha=0.3)
         ax.set_ylabel("Normalized magnitude (dB)")
-    ax1.set(
-        xlim=(0.0, fmax / 1000.0),
-        ylim=(-60.0, 3.0),
-        xlabel="Frequency (kHz)",
-        title=f"Analog Filter Responses, 0–{fmax / 1000.0:.0f} kHz",
-    )
+    ax1.set(xlim=(0.0, fmax / 1000.0), ylim=(-60.0, 3.0), xlabel="Frequency (kHz)")
     ax1.legend(loc="lower left", fontsize=8.0)
     ax2.axhline(
         -MAX_PASS_LOSS_DB,
@@ -2858,15 +2966,14 @@ def plot_rx_analog_compare(
         lw=1.1,
         label=f"Max droop (-{MAX_PASS_LOSS_DB} dB)",
     )
-    ax2.set(
-        xlim=(0.0, 6.0),
-        ylim=(-4.0, 1.0),
-        xlabel="Frequency (kHz)",
-        title="Passband Detail",
-    )
+    ax2.set(xlim=(0.0, 6.0), ylim=(-4.0, 1.0), xlabel="Frequency (kHz)")
     ax2.legend(loc="lower left", fontsize=8.0)
     plt.tight_layout()
+    print_title(f"Analog Filter Responses, 0–{fmax / 1000.0:.0f} kHz | Passband Detail")
     plt.show()
+    print_caption(
+        f"Nominal normalized frequency response comparing active Arch-A Sallen-Key designs against passive RC2 candidates over 0–{fmax / 1000.0:.0f} kHz (top) and the 0–6 kHz SSB voice passband (bottom)."
+    )
 
 
 def print_pa_full_report(
@@ -2969,7 +3076,7 @@ def print_rx_full_comparison(
     """Restores Sections 9, 9b, and Consolidated 2x2 Comparison Tables from AudioOpt."""
     section("3B. FINAL COMPARISON — ARCH A DESIGNS & PASSIVE RC2")
     w_col = 20
-    hdr = f"{'':<36}" + "".join((f"{d['name']:>{w_col}}" for d in rx_designs))
+    hdr = f"{'':<36}" + "".join(f"{d['name']:>{w_col}}" for d in rx_designs)
     print(
         f"Alias zone {FCRIT / 1000.0:.1f}–{FCRIT_HI / 1000.0:.1f} kHz | Target {TARGET_ALIAS:+.2f} dB\n"
     )
@@ -2980,23 +3087,18 @@ def print_rx_full_comparison(
         print(
             f"{n + ' ' + RX_ROLE[n][:30]:<36}"
             + "".join(
-                (
-                    f"{d['lbl'][n] + ' [' + d['cls'][n] + ']':>{w_col}}"
-                    for d in rx_designs
-                )
+                f"{d['lbl'][n] + ' [' + d['cls'][n] + ']':>{w_col}}" for d in rx_designs
             )
         )
 
     def row(label: str, vals: list[str]) -> None:
-        print(f"{label:<36}" + "".join((f"{v:>{w_col}}" for v in vals)))
+        print(f"{label:<36}" + "".join(f"{v:>{w_col}}" for v in vals))
 
     def design_cost(d: dict) -> float:
         return sum(
-            (
-                CAP_CLASSES.get(d["cls"][n], 0.0) + PAR_COST * ("+" in d["lbl"][n])
-                for n in RX_OPT
-                if n in RX_CAPS
-            )
+            CAP_CLASSES.get(d["cls"][n], 0.0) + PAR_COST * ("+" in d["lbl"][n])
+            for n in RX_OPT
+            if n in RX_CAPS
         )
 
     nom = [rx_metrics_nom(d["val"], r_src_audio, C_TAYLOE_20M) for d in rx_designs]
@@ -3033,11 +3135,11 @@ def print_rx_full_comparison(
     row("signal gain [dB]", [f"{gain_db:.1f}"] * len(rx_designs))
     row(
         "# parallel-built caps",
-        [str(sum((1 for n in RX_CAPS if "+" in d["lbl"][n]))) for d in rx_designs],
+        [str(sum(1 for n in RX_CAPS if "+" in d["lbl"][n])) for d in rx_designs],
     )
     row(
         "# C0G1 (1%) caps",
-        [str(sum((1 for n in RX_OPT if d["cls"][n] == "C0G1"))) for d in rx_designs],
+        [str(sum(1 for n in RX_OPT if d["cls"][n] == "C0G1")) for d in rx_designs],
     )
     row(
         "relative cap cost (model units)", [f"{design_cost(d):.2f}" for d in rx_designs]
@@ -3047,7 +3149,7 @@ def print_rx_full_comparison(
         ["PASS" if d["ok"] and settle_ok else "FAIL" for d in rx_designs],
     )
     print("\nPASSIVE RC2 COMPARISON (Same Chain, Corners, Pools & Settling)")
-    hdr2 = f"{'':<36}" + "".join((f"{d['name']:>{w_col}}" for d in rc2_designs))
+    hdr2 = f"{'':<36}" + "".join(f"{d['name']:>{w_col}}" for d in rc2_designs)
     print(hdr2)
     print("-" * len(hdr2))
     for n in RC_NAMES:
@@ -3141,7 +3243,7 @@ def print_consolidated_bom_summary(
     )
     for d in rx_designs:
         if d.get("ok", False):
-            parts = ", ".join((f"{n}={d['lbl'][n]} [{d['cls'][n]}]" for n in RX_OPT))
+            parts = ", ".join(f"{n}={d['lbl'][n]} [{d['cls'][n]}]" for n in RX_OPT)
             print(f"    * {d['name']:<22}: {parts}")
 
 
@@ -3283,7 +3385,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
         for b in ("20m", "40m"):
             h = joint_res[b]["h"]
             if (
-                abs(h["v_turnon"]) > 0.15
+                not -0.25 <= h["v_turnon"] <= 0.15
                 or float(np.max(h["i_sw"])) >= PA_SPEC["ID_MAX"]
             ):
                 return False
@@ -3343,56 +3445,66 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
     ropt_40 = ropt_pa
     lpf_combined_results: dict[str, dict] = {}
     for c_code, c_desc in conv_modes:
-        section(f"2. TX MATCH+LPF [{c_code}: {c_desc}] ({ropt_20:.2f}Ω -> 50Ω)")
-        mode_results: dict[str, dict] = {}
-        for topo in ["JA2GQP", "4Element", "LMatch_WB2CBA"]:
-            for tag, m_reels, m_caps in lpf_modes:
-                res = solve_joint_lpf_mip(
-                    topo,
-                    f20=F20,
-                    f40=F40,
-                    zs_20=ropt_20,
-                    zs_40=ropt_40,
-                    zl=50.0,
-                    harm_dbc=pa_harm_wc,
-                    q_l_20=60.0,
-                    q_l_40=45.0,
-                    max_caps_per_node=m_caps,
-                    max_reels=m_reels,
-                    conv_mode=c_code,
-                )
-                if res is None:
-                    continue
-                key = f"{topo}_{tag}"
-                mode_results[key] = res
-                lpf_combined_results[f"{c_code}_{key}"] = res
-                s21_20, s11_20, _, _, m_20 = res["metrics_20"]
-                wc11_20, _, wcm_20 = res["mc_20"]
-                s21_40, s11_40, _, _, m_40 = res["metrics_40"]
-                wc11_40, _, wcm_40 = res["mc_40"]
-                parts_20 = ", ".join(
-                    (
-                        f"{nm}={lbl}"
-                        for nm, lbl in zip(TOPO_SPECS[topo]["names"], res["labels_20"])
+        mode_results: dict[str, dict[str, dict]] = {
+            p: {} for p in ("ideal", "tight_4l", "conservative")
+        }
+        for parasitic in ("ideal", "tight_4l", "conservative"):
+            section(
+                f"2. TX MATCH+LPF [{c_code}: {c_desc}] — {LPF_PARASITICS[parasitic]['label']} ({ropt_20:.2f}Ω -> 50Ω)"
+            )
+            for topo in ["JA2GQP", "4Element", "LMatch_WB2CBA"]:
+                for tag, m_reels, m_caps in lpf_modes:
+                    res = solve_joint_lpf_mip(
+                        topo,
+                        f20=F20,
+                        f40=F40,
+                        zs_20=ropt_20,
+                        zs_40=ropt_40,
+                        zl=50.0,
+                        harm_dbc=pa_harm_wc,
+                        q_l_20=60.0,
+                        q_l_40=45.0,
+                        max_caps_per_node=m_caps,
+                        max_reels=m_reels,
+                        conv_mode=c_code,
+                        parasitic=parasitic,
                     )
-                )
-                parts_40 = ", ".join(
-                    (
-                        f"{nm}={lbl}"
-                        for nm, lbl in zip(TOPO_SPECS[topo]["names"], res["labels_40"])
+                    if res is None:
+                        continue
+                    key = f"{topo}_{tag}"
+                    mode_results[parasitic][key] = res
+                    lpf_combined_results[f"{c_code}_{parasitic}_{key}"] = res
+                    s21_20, s11_20, _, _, m_20 = res["metrics_20"]
+                    wc11_20, _, wcm_20 = res["mc_20"]
+                    s21_40, s11_40, _, _, m_40 = res["metrics_40"]
+                    wc11_40, _, wcm_40 = res["mc_40"]
+                    parts_20 = ", ".join(
+                        (
+                            f"{nm}={lbl}"
+                            for nm, lbl in zip(
+                                TOPO_SPECS[topo]["names"], res["labels_20"]
+                            )
+                        )
                     )
-                )
-                print(
-                    f"\n  {key:<20} | Reels: {res['n_reels']} (${3 * res['n_reels']:.2f})"
-                )
-                print(f"    20m BOM : {parts_20}")
-                print(f"    40m BOM : {parts_40}")
-                print(
-                    f"    20m (14.175 MHz, Q=60) Nom: S11={s11_20:6.2f} dB, S21={s21_20:6.3f} dB, FCC=+{m_20:4.1f} dB | ±5% MC WC: S11={wc11_20:6.2f} dB, FCC=+{wcm_20:4.1f} dB"
-                )
-                print(
-                    f"    40m ( 7.10 MHz, Q=45) Nom: S11={s11_40:6.2f} dB, S21={s21_40:6.3f} dB, FCC=+{m_40:4.1f} dB | ±5% MC WC: S11={wc11_40:6.2f} dB, FCC=+{wcm_40:4.1f} dB"
-                )
+                    parts_40 = ", ".join(
+                        (
+                            f"{nm}={lbl}"
+                            for nm, lbl in zip(
+                                TOPO_SPECS[topo]["names"], res["labels_40"]
+                            )
+                        )
+                    )
+                    print(
+                        f"\n  {key:<20} | Reels: {res['n_reels']} (${3 * res['n_reels']:.2f})"
+                    )
+                    print(f"    20m BOM : {parts_20}")
+                    print(f"    40m BOM : {parts_40}")
+                    print(
+                        f"    20m (14.175 MHz, Q=60) Nom: S11={s11_20:6.2f} dB, S21={s21_20:6.3f} dB, FCC=+{m_20:4.1f} dB | ±2% C0G2 MC WC: S11={wc11_20:6.2f} dB, FCC=+{wcm_20:4.1f} dB"
+                    )
+                    print(
+                        f"    40m ( 7.10 MHz, Q=45) Nom: S11={s11_40:6.2f} dB, S21={s21_40:6.3f} dB, FCC=+{m_40:4.1f} dB | ±2% C0G2 MC WC: S11={wc11_40:6.2f} dB, FCC=+{wcm_40:4.1f} dB"
+                    )
         if mode_results:
             plot_joint_lpf_uq(
                 mode_results,
@@ -3545,13 +3657,13 @@ if __name__ == "__main__":
     Analytical Class-E: Ropt=8.2229 Ω | Csh=250.70 pF | L1=106.40 nH | L2=276.98 nH | C2=455.15 pF
     Thermal check (Fig 8): RON_typ @ 75°C = 0.5200 Ω | Integrated Qoss(50V) = 467.72 pC
       [T1_A SLSQP] success=True | msg='Optimization terminated successfully' | x*=[227.92 114.05 284.65 470.31 223.14 444.41   7.96]
-      T1_A MILP Joint ZVS+ZDS in 165.0s | 20m: Cext=240pF+trim(18pF), L1=150nH, L2=220nH, C2=560pF, Ropt=7.96Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=220nH, +C2=510pF
+      T1_A MILP Joint ZVS+ZDS in 187.4s | 20m: Cext=240pF+trim(18pF), L1=150nH, L2=220nH, C2=560pF, Ropt=7.96Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=220nH, +C2=510pF
       [T1_B SLSQP] success=True | msg='Optimization terminated successfully' | x*=[249.58 122.06 279.89 456.5  279.18 455.58 112.63 283.73   7.44]
-      T1_B MILP Joint ZVS+ZDS in 328.8s | 20m: Cext=240pF+trim(18pF), L1=120nH, L2=330nH, C2=390pF, Ropt=7.44Ω | 40m add-on: +Cext=300pF, +L1=82nH, +L2=270nH, +C2=560pF
+      T1_B MILP Joint ZVS+ZDS in 374.4s | 20m: Cext=240pF+trim(18pF), L1=120nH, L2=330nH, C2=390pF, Ropt=7.44Ω | 40m add-on: +Cext=300pF, +L1=82nH, +L2=270nH, +C2=560pF
       [T2_A SLSQP] success=True | msg='Optimization terminated successfully' | x*=[233.36 115.96 286.59 476.83 232.66 437.05]
-      T2_A MILP Joint ZVS+ZDS in 195.3s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=330nH, +C2=360pF
+      T2_A MILP Joint ZVS+ZDS in 222.6s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=330nH, +C2=360pF
       [T2_B SLSQP] success=True | msg='Optimization terminated successfully' | x*=[232.18 119.81 290.35 462.44 227.3  456.82 109.63 280.23]
-      T2_B MILP Joint ZVS+ZDS in 235.8s | 20m: Cext=220pF+trim(18pF), L1=100nH, L2=390nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=120nH, +L2=330nH, +C2=390pF
+      T2_B MILP Joint ZVS+ZDS in 269.4s | 20m: Cext=220pF+trim(18pF), L1=100nH, L2=390nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=120nH, +L2=330nH, +C2=390pF
     
     ### CLASS-E PA FULL DIAGNOSTICS TABLE
     
@@ -3653,12 +3765,13 @@ if __name__ == "__main__":
     T2_A_20m        -0.7      43.6     53.02    -95.15     -0.173
     T2_B_20m        -0.7      -6.4    113.02    -95.15     -0.173
     
-    PA Feasibility Check (2x2): T1_A=FAIL | T1_B=FAIL | T2_A=FAIL | T2_B=FAIL
-    WARNING: No 2x2 candidate met strict Von<=150mV & Ipk<1.7A; defaulting to T1_A.
+    PA Feasibility Check (2x2): T1_A=PASS | T1_B=PASS | T2_A=FAIL | T2_B=PASS
     
     Coupled Class-E (T1_A_20m) Harmonics (2f0..5f0): [-16.78, -32.9, -40.54, -48.04] dBc
     Coupled Class-E (T1_A_40m) Harmonics (2f0..5f0): [-16.99, -32.64, -40.91, -47.64] dBc
     Coupled System Reference Impedance R_opt (T1_A) : 7.9629 Ω (handed over to TX LPF & RX Tayloe)
+    
+    --- V_turnon: T1_A_20m=-167mV, T1_A_40m=-15mV, T1_B_20m=-154mV, T1_B_40m=-181mV, T2_A_20m=108mV, T2_B_20m=-209mV | Peak i_sw: T1_A_20m=0.67A, T1_B_20m=0.77A, T2_A_20m=0.75A, T2_B_20m=0.70A ---
 
 
 
@@ -3667,10 +3780,10 @@ if __name__ == "__main__":
     
 
 
-
+    Figure Caption: Steady-state Class-E PA half-cycle waveforms (VDS, load current, switch current, drain charge, and nonlinear Coss) comparing baseline Sokal designs (A, X) against 20m/40m discrete MILP candidates (T1_A..T2_B).
     
-![png](Unified_files/Unified_0_2.png)
     
+    --- Instantaneous Power Flow ---
 
 
 
@@ -3679,86 +3792,10 @@ if __name__ == "__main__":
     
 
 
+    Figure Caption: Instantaneous Class-E PA power balance (supply power P_src, switch conduction loss P_sw, stored shunt energy, and cycle power residual) across baseline and 20m/40m ZVS+ZDS optimized operating points.
     
-    ======================================================================================
-    2. JOINT 20m -> 40m TX HARMONIC LPF (2x DOUBLING, 2x2 MODES, BAND-SPECIFIC Q)
-    ======================================================================================
     
-    ======================================================================================
-    2. TX MATCH+LPF [DBL_LC: MILP Verdopplung L & C (2x L, 2x C)] (7.96Ω -> 50Ω)
-    ======================================================================================
-    
-      JA2GQP_1R_1C         | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=110pF, C5=240pF
-        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=270pF || +270pF, C3=430pF || +430pF, L2=120nH+120nH, C4=110pF || +110pF, C5=240pF || +240pF
-        20m (14.175 MHz, Q=60) Nom: S11=-22.75 dB, S21=-0.261 dB, FCC=+-1.2 dB | ±5% MC WC: S11=-18.87 dB, FCC=+-5.2 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-22.86 dB, S21=-0.331 dB, FCC=+ 0.4 dB | ±5% MC WC: S11=-19.06 dB, FCC=+-4.0 dB
-    
-      JA2GQP_1R_2C         | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=36pF+390pF, L2=120nH, C4=47pF+62pF, C5=33pF+200pF
-        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=91pF+160pF || +91pF+160pF, C3=36pF+390pF || +36pF+390pF, L2=120nH+120nH, C4=47pF+62pF || +47pF+62pF, C5=33pF+200pF || +33pF+200pF
-        20m (14.175 MHz, Q=60) Nom: S11=-28.98 dB, S21=-0.229 dB, FCC=+10.4 dB | ±5% MC WC: S11=-22.76 dB, FCC=+ 1.3 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-28.42 dB, S21=-0.296 dB, FCC=+ 5.4 dB | ±5% MC WC: S11=-22.86 dB, FCC=+-1.8 dB
-    
-      JA2GQP_MR_1C         | Reels: 2 ($6.00)
-        20m BOM : C1=220pF+trim(18pF), L1=68nH, C2=430pF, C3=1nF, L2=270nH, C4=47pF, C5=390pF
-        40m BOM : C1=220pF+trim(18pF) || +220pF, L1=68nH+68nH, C2=430pF || +430pF, C3=1nF || +1nF, L2=270nH+270nH, C4=47pF || +47pF, C5=390pF || +390pF
-        20m (14.175 MHz, Q=60) Nom: S11=-23.54 dB, S21=-0.305 dB, FCC=+28.5 dB | ±5% MC WC: S11=-19.42 dB, FCC=+20.9 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-23.69 dB, S21=-0.389 dB, FCC=+22.9 dB | ±5% MC WC: S11=-19.60 dB, FCC=+17.4 dB
-    
-      JA2GQP_MR_2C         | Reels: 2 ($6.00)
-        20m BOM : C1=39pF+160pF+trim(18pF), L1=68nH, C2=220pF+220pF, C3=56pF+1nF, L2=270nH, C4=22pF+24pF, C5=82pF+330pF
-        40m BOM : C1=39pF+160pF+trim(18pF) || +39pF+160pF, L1=68nH+68nH, C2=220pF+220pF || +220pF+220pF, C3=56pF+1nF || +56pF+1nF, L2=270nH+270nH, C4=22pF+24pF || +22pF+24pF, C5=82pF+330pF || +82pF+330pF
-        20m (14.175 MHz, Q=60) Nom: S11=-25.82 dB, S21=-0.313 dB, FCC=+34.0 dB | ±5% MC WC: S11=-20.27 dB, FCC=+25.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-26.21 dB, S21=-0.401 dB, FCC=+27.7 dB | ±5% MC WC: S11=-20.59 dB, FCC=+20.8 dB
-    
-      4Element_1R_1C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
-        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±5% MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-26.43 dB, S21=-0.341 dB, FCC=+ 7.8 dB | ±5% MC WC: S11=-20.39 dB, FCC=+ 7.3 dB
-    
-      4Element_1R_2C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
-        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
-        20m (14.175 MHz, Q=60) Nom: S11=-31.30 dB, S21=-0.233 dB, FCC=+ 7.3 dB | ±5% MC WC: S11=-22.40 dB, FCC=+ 6.8 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-29.42 dB, S21=-0.300 dB, FCC=+ 7.2 dB | ±5% MC WC: S11=-21.88 dB, FCC=+ 6.7 dB
-    
-      4Element_MR_1C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
-        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±5% MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-26.43 dB, S21=-0.341 dB, FCC=+ 7.8 dB | ±5% MC WC: S11=-20.39 dB, FCC=+ 7.3 dB
-    
-      4Element_MR_2C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
-        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
-        20m (14.175 MHz, Q=60) Nom: S11=-31.30 dB, S21=-0.233 dB, FCC=+ 7.3 dB | ±5% MC WC: S11=-22.40 dB, FCC=+ 6.8 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-29.42 dB, S21=-0.300 dB, FCC=+ 7.2 dB | ±5% MC WC: S11=-21.88 dB, FCC=+ 6.7 dB
-    
-      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
-        20m BOM : Cm=1.2nF+trim(18pF), Lm=150nH, C1=1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
-        40m BOM : Cm=1.2nF+trim(18pF) || +1.2nF, Lm=150nH+150nH, C1=1nF || +1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=240pF || +240pF
-        20m (14.175 MHz, Q=60) Nom: S11=-28.28 dB, S21=-0.323 dB, FCC=+-2.6 dB | ±5% MC WC: S11=-21.98 dB, FCC=+-3.5 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-29.02 dB, S21=-0.414 dB, FCC=+-4.0 dB | ±5% MC WC: S11=-23.01 dB, FCC=+-4.9 dB
-    
-      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
-        20m BOM : Cm=180pF+1.1nF+trim(18pF), Lm=150nH, C1=11pF+1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=33pF+220pF
-        40m BOM : Cm=180pF+1.1nF+trim(18pF) || +180pF+1.1nF, Lm=150nH+150nH, C1=11pF+1nF || +11pF+1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=33pF+220pF || +33pF+220pF
-        20m (14.175 MHz, Q=60) Nom: S11=-21.38 dB, S21=-0.348 dB, FCC=+-1.4 dB | ±5% MC WC: S11=-18.28 dB, FCC=+-2.3 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-21.74 dB, S21=-0.437 dB, FCC=+-2.9 dB | ±5% MC WC: S11=-18.61 dB, FCC=+-3.8 dB
-    
-      LMatch_WB2CBA_MR_1C  | Reels: 2 ($6.00)
-        20m BOM : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
-        40m BOM : Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
-        20m (14.175 MHz, Q=60) Nom: S11=-28.72 dB, S21=-0.447 dB, FCC=+ 9.2 dB | ±5% MC WC: S11=-19.67 dB, FCC=+ 8.2 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-30.63 dB, S21=-0.570 dB, FCC=+ 7.3 dB | ±5% MC WC: S11=-20.32 dB, FCC=+ 6.3 dB
-    
-      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
-        20m BOM : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
-        40m BOM : Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
-        20m (14.175 MHz, Q=60) Nom: S11=-19.32 dB, S21=-0.464 dB, FCC=+ 7.0 dB | ±5% MC WC: S11=-15.15 dB, FCC=+ 6.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-19.80 dB, S21=-0.577 dB, FCC=+ 5.1 dB | ±5% MC WC: S11=-15.53 dB, FCC=+ 4.2 dB
+    --- EPC2037 Datasheet Curves: Fig 5 Coss | Fig 8 RDS(on) | Fig 10 SOA | Fig 11 Zth | Fig 1 Output | Fig 6 Gate Charge ---
 
 
 
@@ -3767,94 +3804,254 @@ if __name__ == "__main__":
     
 
 
-
+    Figure Caption: EPC2037 eGaN FET datasheet curves (nonlinear Coss, normalized RDS(on) vs. Tj, SOA with simulated peak operating points, transient thermal impedance Zth, output characteristics, and gate charge).
     
-![png](Unified_files/Unified_0_6.png)
-    
-
-
     
     ======================================================================================
-    2. TX MATCH+LPF [DBL_C: MILP nur Vervierfachung C (1x L, 4x C)] (7.96Ω -> 50Ω)
+    2. JOINT 20m -> 40m TX HARMONIC LPF (2x DOUBLING, 2x2 MODES, BAND-SPECIFIC Q)
+    ======================================================================================
+    
+    ======================================================================================
+    2. TX MATCH+LPF [DBL_LC: MILP Verdopplung L & C (2x L, 2x C)] — Ideal (0 nH) (7.96Ω -> 50Ω)
     ======================================================================================
     
       JA2GQP_1R_1C         | Reels: 1 ($3.00)
-        20m BOM : C1=1nF+trim(18pF), L1=220nH, C2=130pF, C3=560pF, L2=220nH, C4=56pF, C5=68pF
-        40m BOM : C1=1nF+trim(18pF) || +3nF, L1=220nH, C2=130pF || +390pF, C3=560pF || +1.6nF, L2=220nH, C4=56pF || +160pF, C5=68pF || +200pF
-        20m (14.175 MHz, Q=60) Nom: S11= -8.59 dB, S21=-1.002 dB, FCC=+21.6 dB | ±5% MC WC: S11= -7.49 dB, FCC=+16.1 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-42.41 dB, S21=-0.756 dB, FCC=+17.3 dB | ±5% MC WC: S11=-18.82 dB, FCC=+13.3 dB
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=120pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=270pF || +270pF, C3=430pF || +430pF, L2=120nH+120nH, C4=120pF || +120pF, C5=240pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.40 dB, S21=-0.248 dB, FCC=+ 5.3 dB | ±2% C0G2 MC WC: S11=-20.02 dB, FCC=+-1.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.51 dB, S21=-0.324 dB, FCC=+ 4.2 dB | ±2% C0G2 MC WC: S11=-19.57 dB, FCC=+-1.5 dB
     
       JA2GQP_1R_2C         | Reels: 1 ($3.00)
-        20m BOM : C1=910pF+1nF+trim(18pF), L1=120nH, C2=8.2pF+220pF, C3=91pF+820pF, L2=120nH, C4=47pF+62pF, C5=12pF+240pF
-        40m BOM : C1=910pF+1nF+trim(18pF) || +4.3nF, L1=120nH, C2=8.2pF+220pF || +680pF, C3=91pF+820pF || +2.7nF, L2=120nH, C4=47pF+62pF || +330pF, C5=12pF+240pF || +750pF
-        20m (14.175 MHz, Q=60) Nom: S11=-12.94 dB, S21=-0.719 dB, FCC=+16.7 dB | ±5% MC WC: S11=-10.13 dB, FCC=+12.8 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-11.62 dB, S21=-1.442 dB, FCC=+15.5 dB | ±5% MC WC: S11= -8.76 dB, FCC=+11.6 dB
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=36pF+390pF, L2=120nH, C4=6.8pF+110pF, C5=33pF+200pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=43pF+220pF || +43pF+220pF, C3=36pF+390pF || +36pF+390pF, L2=120nH+120nH, C4=6.8pF+110pF || +6.8pF+110pF, C5=33pF+200pF || +33pF+200pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.22 dB, S21=-0.230 dB, FCC=+10.0 dB | ±2% C0G2 MC WC: S11=-22.59 dB, FCC=+ 1.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.63 dB, S21=-0.303 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-21.87 dB, FCC=+ 1.4 dB
     
       JA2GQP_MR_1C         | Reels: 2 ($6.00)
-        20m BOM : C1=510pF+trim(18pF), L1=150nH, C2=200pF, C3=910pF, L2=390nH, C4=30pF, C5=300pF
-        40m BOM : C1=510pF+trim(18pF) || +1.5nF, L1=150nH, C2=200pF || +620pF, C3=910pF || +2.7nF, L2=390nH, C4=30pF || +91pF, C5=300pF || +910pF
-        20m (14.175 MHz, Q=60) Nom: S11=-17.24 dB, S21=-0.496 dB, FCC=+41.5 dB | ±5% MC WC: S11=-14.25 dB, FCC=+32.5 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-18.46 dB, S21=-0.655 dB, FCC=+41.2 dB | ±5% MC WC: S11=-14.93 dB, FCC=+34.8 dB
+        20m BOM : C1=360pF+trim(18pF), L1=82nH, C2=390pF, C3=1.2nF, L2=270nH, C4=51pF, C5=430pF
+        40m BOM : C1=360pF+trim(18pF) || +360pF, L1=82nH+82nH, C2=390pF || +390pF, C3=1.2nF || +1.2nF, L2=270nH+270nH, C4=51pF || +51pF, C5=430pF || +430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-33.16 dB, S21=-0.349 dB, FCC=+34.3 dB | ±2% C0G2 MC WC: S11=-22.82 dB, FCC=+26.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-33.91 dB, S21=-0.459 dB, FCC=+32.2 dB | ±2% C0G2 MC WC: S11=-22.92 dB, FCC=+25.7 dB
     
       JA2GQP_MR_2C         | Reels: 2 ($6.00)
-        20m BOM : C1=62pF+470pF+trim(18pF), L1=150nH, C2=91pF+110pF, C3=75pF+820pF, L2=470nH, C4=8.2pF+16pF, C5=68pF+220pF
-        40m BOM : C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=91pF+110pF || +620pF, C3=75pF+820pF || +2.7nF, L2=470nH, C4=8.2pF+16pF || +75pF, C5=68pF+220pF || +820pF
-        20m (14.175 MHz, Q=60) Nom: S11=-25.63 dB, S21=-0.515 dB, FCC=+43.5 dB | ±5% MC WC: S11=-18.44 dB, FCC=+35.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-20.39 dB, S21=-0.634 dB, FCC=+42.5 dB | ±5% MC WC: S11=-15.71 dB, FCC=+36.0 dB
+        20m BOM : C1=150pF+200pF+trim(18pF), L1=82nH, C2=24pF+360pF, C3=6.8pF+1.2nF, L2=270nH, C4=22pF+30pF, C5=56pF+390pF
+        40m BOM : C1=150pF+200pF+trim(18pF) || +150pF+200pF, L1=82nH+82nH, C2=24pF+360pF || +24pF+360pF, C3=6.8pF+1.2nF || +6.8pF+1.2nF, L2=270nH+270nH, C4=22pF+30pF || +22pF+30pF, C5=56pF+390pF || +56pF+390pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.73 dB, S21=-0.358 dB, FCC=+37.1 dB | ±2% C0G2 MC WC: S11=-22.19 dB, FCC=+28.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.49 dB, S21=-0.468 dB, FCC=+34.7 dB | ±2% C0G2 MC WC: S11=-22.51 dB, FCC=+28.5 dB
     
       4Element_1R_1C       | Reels: 1 ($3.00)
-        20m BOM : C1=9.1pF+trim(18pF), L2=180nH, C2=160pF, C3=470pF
-        40m BOM : C1=9.1pF+trim(18pF) || +27pF, L2=180nH, C2=160pF || +470pF, C3=470pF || +1.5nF
-        20m (14.175 MHz, Q=60) Nom: S11=-17.85 dB, S21=-0.297 dB, FCC=+ 8.3 dB | ±5% MC WC: S11=-15.90 dB, FCC=+ 6.3 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -6.17 dB, S21=-1.733 dB, FCC=+ 7.0 dB | ±5% MC WC: S11= -5.91 dB, FCC=+ 3.5 dB
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=220pF || +220pF, C3=510pF || +510pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.91 dB, S21=-0.235 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-20.98 dB, FCC=+ 5.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.62 dB, S21=-0.306 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-21.24 dB, FCC=+ 4.6 dB
     
       4Element_1R_2C       | Reels: 1 ($3.00)
-        20m BOM : C1=6.8pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=43pF+390pF
-        40m BOM : C1=6.8pF+trim(18pF) || +20pF, L2=150nH, C2=91pF+110pF || +620pF, C3=43pF+390pF || +1.3nF
-        20m (14.175 MHz, Q=60) Nom: S11=-13.61 dB, S21=-0.364 dB, FCC=+ 5.8 dB | ±5% MC WC: S11=-12.30 dB, FCC=+ 5.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -6.40 dB, S21=-1.505 dB, FCC=+ 6.3 dB | ±5% MC WC: S11= -6.12 dB, FCC=+ 5.9 dB
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=91pF+430pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=100pF+110pF || +100pF+110pF, C3=91pF+430pF || +91pF+430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.22 dB, S21=-0.232 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-21.69 dB, FCC=+ 6.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.70 dB, S21=-0.302 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-22.17 dB, FCC=+ 6.2 dB
     
       4Element_MR_1C       | Reels: 1 ($3.00)
-        20m BOM : C1=9.1pF+trim(18pF), L2=180nH, C2=160pF, C3=470pF
-        40m BOM : C1=9.1pF+trim(18pF) || +27pF, L2=180nH, C2=160pF || +470pF, C3=470pF || +1.5nF
-        20m (14.175 MHz, Q=60) Nom: S11=-17.85 dB, S21=-0.297 dB, FCC=+ 8.3 dB | ±5% MC WC: S11=-15.90 dB, FCC=+ 6.3 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -6.17 dB, S21=-1.733 dB, FCC=+ 7.0 dB | ±5% MC WC: S11= -5.91 dB, FCC=+ 3.5 dB
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=220pF || +220pF, C3=510pF || +510pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.91 dB, S21=-0.235 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-20.98 dB, FCC=+ 5.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.62 dB, S21=-0.306 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-21.24 dB, FCC=+ 4.6 dB
     
       4Element_MR_2C       | Reels: 1 ($3.00)
-        20m BOM : C1=6.8pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=43pF+390pF
-        40m BOM : C1=6.8pF+trim(18pF) || +20pF, L2=150nH, C2=91pF+110pF || +620pF, C3=43pF+390pF || +1.3nF
-        20m (14.175 MHz, Q=60) Nom: S11=-13.61 dB, S21=-0.364 dB, FCC=+ 5.8 dB | ±5% MC WC: S11=-12.30 dB, FCC=+ 5.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -6.40 dB, S21=-1.505 dB, FCC=+ 6.3 dB | ±5% MC WC: S11= -6.12 dB, FCC=+ 5.9 dB
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=91pF+430pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=100pF+110pF || +100pF+110pF, C3=91pF+430pF || +91pF+430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.22 dB, S21=-0.232 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-21.69 dB, FCC=+ 6.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.70 dB, S21=-0.302 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-22.17 dB, FCC=+ 6.2 dB
     
       LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
-        20m BOM : Cm=43pF+trim(18pF), Lm=220nH, C1=910pF, L2=220nH, C3=5.6pF, L4=220nH, C5=470pF
-        40m BOM : Cm=43pF+trim(18pF) || +130pF, Lm=220nH, C1=910pF || +2.7nF, L2=220nH, C3=5.6pF || +16pF, L4=220nH, C5=470pF || +1.5nF
-        20m (14.175 MHz, Q=60) Nom: S11=-22.69 dB, S21=-0.516 dB, FCC=+ 6.7 dB | ±5% MC WC: S11=-16.92 dB, FCC=+ 6.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-12.67 dB, S21=-1.152 dB, FCC=+ 6.8 dB | ±5% MC WC: S11=-10.37 dB, FCC=+ 6.1 dB
+        20m BOM : Cm=1.2nF+trim(18pF), Lm=150nH, C1=1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=1.2nF+trim(18pF) || +1.2nF, Lm=150nH+150nH, C1=1nF || +1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=240pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11=-30.98 dB, S21=-0.309 dB, FCC=+-5.6 dB | ±2% C0G2 MC WC: S11=-23.36 dB, FCC=+-6.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.99 dB, S21=-0.406 dB, FCC=+-5.5 dB | ±2% C0G2 MC WC: S11=-23.18 dB, FCC=+-6.4 dB
     
       LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
-        20m BOM : Cm=510pF+620pF+trim(18pF), Lm=180nH, C1=22pF+820pF, L2=180nH, C3=4.7pF, L4=180nH, C5=39pF+160pF
-        40m BOM : Cm=510pF+620pF+trim(18pF) || +3.3nF, Lm=180nH, C1=22pF+820pF || +2.4nF, L2=180nH, C3=4.7pF || +15pF, L4=180nH, C5=39pF+160pF || +620pF
-        20m (14.175 MHz, Q=60) Nom: S11=-17.44 dB, S21=-0.379 dB, FCC=+-2.1 dB | ±5% MC WC: S11=-15.55 dB, FCC=+-3.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-22.95 dB, S21=-0.557 dB, FCC=+-0.5 dB | ±5% MC WC: S11=-17.52 dB, FCC=+-1.5 dB
+        20m BOM : Cm=180pF+1.1nF+trim(18pF), Lm=150nH, C1=11pF+1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=33pF+220pF
+        40m BOM : Cm=180pF+1.1nF+trim(18pF) || +180pF+1.1nF, Lm=150nH+150nH, C1=11pF+1nF || +11pF+1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=33pF+220pF || +33pF+220pF
+        20m (14.175 MHz, Q=60) Nom: S11=-22.66 dB, S21=-0.329 dB, FCC=+-4.5 dB | ±2% C0G2 MC WC: S11=-19.27 dB, FCC=+-5.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.30 dB, S21=-0.427 dB, FCC=+-4.4 dB | ±2% C0G2 MC WC: S11=-19.05 dB, FCC=+-5.3 dB
     
-      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
-        20m BOM : Cm=620pF+trim(18pF), Lm=180nH, C1=910pF, L2=470nH, C3=240pF, L4=22nH, C5=33pF
-        40m BOM : Cm=620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=910pF || +2.7nF, L2=470nH, C3=240pF || +750pF, L4=22nH, C5=33pF || +100pF
-        20m (14.175 MHz, Q=60) Nom: S11=-25.11 dB, S21=-0.369 dB, FCC=+ 1.8 dB | ±5% MC WC: S11=-18.56 dB, FCC=+ 0.9 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-22.66 dB, S21=-0.497 dB, FCC=+ 2.8 dB | ±5% MC WC: S11=-17.73 dB, FCC=+ 1.9 dB
+      LMatch_WB2CBA_MR_1C  | Reels: 2 ($6.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
+        40m BOM : Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
+        20m (14.175 MHz, Q=60) Nom: S11=-32.59 dB, S21=-0.422 dB, FCC=+ 5.2 dB | ±2% C0G2 MC WC: S11=-20.60 dB, FCC=+ 4.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-32.65 dB, S21=-0.555 dB, FCC=+ 5.3 dB | ±2% C0G2 MC WC: S11=-20.76 dB, FCC=+ 4.3 dB
     
       LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
-        20m BOM : Cm=6.2pF+620pF+trim(18pF), Lm=180nH, C1=430pF+470pF, L2=470nH, C3=51pF+62pF, L4=22nH, C5=62pF+100pF
-        40m BOM : Cm=6.2pF+620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=430pF+470pF || +2.7nF, L2=470nH, C3=51pF+62pF || +330pF, L4=22nH, C5=62pF+100pF || +470pF
-        20m (14.175 MHz, Q=60) Nom: S11=-20.87 dB, S21=-0.394 dB, FCC=+ 1.8 dB | ±5% MC WC: S11=-16.22 dB, FCC=+ 1.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-21.44 dB, S21=-0.498 dB, FCC=+ 2.3 dB | ±5% MC WC: S11=-17.65 dB, FCC=+ 1.4 dB
+        20m BOM : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
+        40m BOM : Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
+        20m (14.175 MHz, Q=60) Nom: S11=-19.85 dB, S21=-0.438 dB, FCC=+ 3.2 dB | ±2% C0G2 MC WC: S11=-15.55 dB, FCC=+ 2.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.04 dB, S21=-0.561 dB, FCC=+ 3.3 dB | ±2% C0G2 MC WC: S11=-15.71 dB, FCC=+ 2.3 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [DBL_LC: MILP Verdopplung L & C (2x L, 2x C)] — Tight 4-Layer (1.0 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=120pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=270pF || +270pF, C3=430pF || +430pF, L2=120nH+120nH, C4=120pF || +120pF, C5=240pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11=-23.91 dB, S21=-0.251 dB, FCC=+ 3.4 dB | ±2% C0G2 MC WC: S11=-19.68 dB, FCC=+-2.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.30 dB, S21=-0.326 dB, FCC=+ 3.4 dB | ±2% C0G2 MC WC: S11=-19.41 dB, FCC=+-2.0 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=36pF+390pF, L2=120nH, C4=47pF+68pF, C5=33pF+200pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=130pF+130pF || +130pF+130pF, C3=36pF+390pF || +36pF+390pF, L2=120nH+120nH, C4=47pF+68pF || +47pF+68pF, C5=33pF+200pF || +33pF+200pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.44 dB, S21=-0.230 dB, FCC=+10.2 dB | ±2% C0G2 MC WC: S11=-22.62 dB, FCC=+ 1.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.05 dB, S21=-0.301 dB, FCC=+ 8.1 dB | ±2% C0G2 MC WC: S11=-22.10 dB, FCC=+ 1.2 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=56pF+trim(18pF), L1=100nH, C2=300pF, C3=910pF, L2=330nH, C4=43pF, C5=300pF
+        40m BOM : C1=56pF+trim(18pF) || +56pF, L1=100nH+100nH, C2=300pF || +300pF, C3=910pF || +910pF, L2=330nH+330nH, C4=43pF || +43pF, C5=300pF || +300pF
+        20m (14.175 MHz, Q=60) Nom: S11=-32.30 dB, S21=-0.308 dB, FCC=+27.1 dB | ±2% C0G2 MC WC: S11=-23.66 dB, FCC=+20.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-31.49 dB, S21=-0.404 dB, FCC=+26.0 dB | ±2% C0G2 MC WC: S11=-23.51 dB, FCC=+20.3 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=100nH, C2=91pF+220pF, C3=180pF+750pF, L2=330nH, C4=5.6pF+36pF, C5=91pF+220pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=100nH+100nH, C2=91pF+220pF || +91pF+220pF, C3=180pF+750pF || +180pF+750pF, L2=330nH+330nH, C4=5.6pF+36pF || +5.6pF+36pF, C5=91pF+220pF || +91pF+220pF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.67 dB, S21=-0.328 dB, FCC=+34.6 dB | ±2% C0G2 MC WC: S11=-19.76 dB, FCC=+26.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-24.38 dB, S21=-0.428 dB, FCC=+32.0 dB | ±2% C0G2 MC WC: S11=-19.69 dB, FCC=+25.0 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.49 dB, S21=-0.260 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-20.96 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.74 dB, S21=-0.334 dB, FCC=+ 7.8 dB | ±2% C0G2 MC WC: S11=-21.20 dB, FCC=+ 6.1 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=7.5pF+200pF, C3=91pF+430pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=7.5pF+200pF || +7.5pF+200pF, C3=91pF+430pF || +91pF+430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.83 dB, S21=-0.232 dB, FCC=+ 6.9 dB | ±2% C0G2 MC WC: S11=-21.89 dB, FCC=+ 6.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.72 dB, S21=-0.302 dB, FCC=+ 6.9 dB | ±2% C0G2 MC WC: S11=-22.10 dB, FCC=+ 6.4 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.49 dB, S21=-0.260 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-20.96 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.74 dB, S21=-0.334 dB, FCC=+ 7.8 dB | ±2% C0G2 MC WC: S11=-21.20 dB, FCC=+ 6.1 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=7.5pF+200pF, C3=91pF+430pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=7.5pF+200pF || +7.5pF+200pF, C3=91pF+430pF || +91pF+430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.83 dB, S21=-0.232 dB, FCC=+ 6.9 dB | ±2% C0G2 MC WC: S11=-21.89 dB, FCC=+ 6.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.72 dB, S21=-0.302 dB, FCC=+ 6.9 dB | ±2% C0G2 MC WC: S11=-22.10 dB, FCC=+ 6.4 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=1.2nF+trim(18pF), Lm=150nH, C1=1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=1.2nF+trim(18pF) || +1.2nF, Lm=150nH+150nH, C1=1nF || +1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=240pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11=-30.60 dB, S21=-0.313 dB, FCC=+-4.7 dB | ±2% C0G2 MC WC: S11=-23.77 dB, FCC=+-5.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.85 dB, S21=-0.408 dB, FCC=+-5.1 dB | ±2% C0G2 MC WC: S11=-23.37 dB, FCC=+-6.0 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=180pF+1.1nF+trim(18pF), Lm=150nH, C1=11pF+1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=33pF+220pF
+        40m BOM : Cm=180pF+1.1nF+trim(18pF) || +180pF+1.1nF, Lm=150nH+150nH, C1=11pF+1nF || +11pF+1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=33pF+220pF || +33pF+220pF
+        20m (14.175 MHz, Q=60) Nom: S11=-22.37 dB, S21=-0.334 dB, FCC=+-3.6 dB | ±2% C0G2 MC WC: S11=-19.03 dB, FCC=+-4.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.17 dB, S21=-0.430 dB, FCC=+-3.9 dB | ±2% C0G2 MC WC: S11=-18.94 dB, FCC=+-4.8 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 2 ($6.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
+        40m BOM : Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
+        20m (14.175 MHz, Q=60) Nom: S11=-32.03 dB, S21=-0.427 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-20.49 dB, FCC=+ 5.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-32.33 dB, S21=-0.559 dB, FCC=+ 5.9 dB | ±2% C0G2 MC WC: S11=-20.71 dB, FCC=+ 4.9 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
+        40m BOM : Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
+        20m (14.175 MHz, Q=60) Nom: S11=-19.84 dB, S21=-0.443 dB, FCC=+ 4.3 dB | ±2% C0G2 MC WC: S11=-15.52 dB, FCC=+ 3.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.04 dB, S21=-0.565 dB, FCC=+ 3.8 dB | ±2% C0G2 MC WC: S11=-15.70 dB, FCC=+ 2.9 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [DBL_LC: MILP Verdopplung L & C (2x L, 2x C)] — Conservative (2.8 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=110pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=270pF || +270pF, C3=430pF || +430pF, L2=120nH+120nH, C4=110pF || +110pF, C5=240pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11=-22.75 dB, S21=-0.261 dB, FCC=+-1.2 dB | ±2% C0G2 MC WC: S11=-18.87 dB, FCC=+-5.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.86 dB, S21=-0.331 dB, FCC=+ 0.4 dB | ±2% C0G2 MC WC: S11=-19.06 dB, FCC=+-4.0 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=36pF+390pF, L2=120nH, C4=47pF+62pF, C5=33pF+200pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=91pF+160pF || +91pF+160pF, C3=36pF+390pF || +36pF+390pF, L2=120nH+120nH, C4=47pF+62pF || +47pF+62pF, C5=33pF+200pF || +33pF+200pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.98 dB, S21=-0.229 dB, FCC=+10.4 dB | ±2% C0G2 MC WC: S11=-22.76 dB, FCC=+ 1.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.42 dB, S21=-0.296 dB, FCC=+ 5.4 dB | ±2% C0G2 MC WC: S11=-22.86 dB, FCC=+-1.8 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=220pF+trim(18pF), L1=68nH, C2=430pF, C3=1nF, L2=270nH, C4=47pF, C5=390pF
+        40m BOM : C1=220pF+trim(18pF) || +220pF, L1=68nH+68nH, C2=430pF || +430pF, C3=1nF || +1nF, L2=270nH+270nH, C4=47pF || +47pF, C5=390pF || +390pF
+        20m (14.175 MHz, Q=60) Nom: S11=-23.54 dB, S21=-0.305 dB, FCC=+28.5 dB | ±2% C0G2 MC WC: S11=-19.42 dB, FCC=+20.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.69 dB, S21=-0.389 dB, FCC=+22.9 dB | ±2% C0G2 MC WC: S11=-19.60 dB, FCC=+17.4 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=39pF+160pF+trim(18pF), L1=68nH, C2=220pF+220pF, C3=56pF+1nF, L2=270nH, C4=22pF+24pF, C5=82pF+330pF
+        40m BOM : C1=39pF+160pF+trim(18pF) || +39pF+160pF, L1=68nH+68nH, C2=220pF+220pF || +220pF+220pF, C3=56pF+1nF || +56pF+1nF, L2=270nH+270nH, C4=22pF+24pF || +22pF+24pF, C5=82pF+330pF || +82pF+330pF
+        20m (14.175 MHz, Q=60) Nom: S11=-25.82 dB, S21=-0.313 dB, FCC=+34.0 dB | ±2% C0G2 MC WC: S11=-20.27 dB, FCC=+25.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.21 dB, S21=-0.401 dB, FCC=+27.7 dB | ±2% C0G2 MC WC: S11=-20.59 dB, FCC=+20.8 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.43 dB, S21=-0.341 dB, FCC=+ 7.8 dB | ±2% C0G2 MC WC: S11=-20.39 dB, FCC=+ 7.3 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-31.30 dB, S21=-0.233 dB, FCC=+ 7.3 dB | ±2% C0G2 MC WC: S11=-22.40 dB, FCC=+ 6.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.42 dB, S21=-0.300 dB, FCC=+ 7.2 dB | ±2% C0G2 MC WC: S11=-21.88 dB, FCC=+ 6.7 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.43 dB, S21=-0.341 dB, FCC=+ 7.8 dB | ±2% C0G2 MC WC: S11=-20.39 dB, FCC=+ 7.3 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
+        40m BOM : C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
+        20m (14.175 MHz, Q=60) Nom: S11=-31.30 dB, S21=-0.233 dB, FCC=+ 7.3 dB | ±2% C0G2 MC WC: S11=-22.40 dB, FCC=+ 6.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.42 dB, S21=-0.300 dB, FCC=+ 7.2 dB | ±2% C0G2 MC WC: S11=-21.88 dB, FCC=+ 6.7 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=1.2nF+trim(18pF), Lm=150nH, C1=1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=1.2nF+trim(18pF) || +1.2nF, Lm=150nH+150nH, C1=1nF || +1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=240pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.28 dB, S21=-0.323 dB, FCC=+-2.6 dB | ±2% C0G2 MC WC: S11=-21.98 dB, FCC=+-3.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.02 dB, S21=-0.414 dB, FCC=+-4.0 dB | ±2% C0G2 MC WC: S11=-23.01 dB, FCC=+-4.9 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=180pF+1.1nF+trim(18pF), Lm=150nH, C1=11pF+1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=33pF+220pF
+        40m BOM : Cm=180pF+1.1nF+trim(18pF) || +180pF+1.1nF, Lm=150nH+150nH, C1=11pF+1nF || +11pF+1nF, L2=150nH+150nH, C3=4.7pF || +4.7pF, L4=150nH+150nH, C5=33pF+220pF || +33pF+220pF
+        20m (14.175 MHz, Q=60) Nom: S11=-21.38 dB, S21=-0.348 dB, FCC=+-1.4 dB | ±2% C0G2 MC WC: S11=-18.28 dB, FCC=+-2.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.74 dB, S21=-0.437 dB, FCC=+-2.9 dB | ±2% C0G2 MC WC: S11=-18.61 dB, FCC=+-3.8 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 2 ($6.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
+        40m BOM : Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.72 dB, S21=-0.447 dB, FCC=+ 9.2 dB | ±2% C0G2 MC WC: S11=-19.67 dB, FCC=+ 8.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-30.63 dB, S21=-0.570 dB, FCC=+ 7.3 dB | ±2% C0G2 MC WC: S11=-20.32 dB, FCC=+ 6.3 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
+        40m BOM : Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
+        20m (14.175 MHz, Q=60) Nom: S11=-19.32 dB, S21=-0.464 dB, FCC=+ 7.0 dB | ±2% C0G2 MC WC: S11=-15.15 dB, FCC=+ 6.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.80 dB, S21=-0.577 dB, FCC=+ 5.1 dB | ±2% C0G2 MC WC: S11=-15.53 dB, FCC=+ 4.2 dB
+    
+    --- 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
 
 
 
     
-![png](Unified_files/Unified_0_8.png)
+![png](Unified_files/Unified_0_7.png)
     
+
+
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
+    
+    --- 40m Converted [2x L, 2x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
 
 
 
@@ -3863,82 +4060,238 @@ if __name__ == "__main__":
     
 
 
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 40m Converted [2x L, 2x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
     
     ======================================================================================
-    2. TX MATCH+LPF [OPT_LC: MILP Optimierung C + L frei auf 40m] (7.96Ω -> 50Ω)
+    2. TX MATCH+LPF [DBL_C: MILP nur Vervierfachung C (1x L, 4x C)] — Ideal (0 nH) (7.96Ω -> 50Ω)
     ======================================================================================
     
-      JA2GQP_1R_1C         | Reels: 2 ($6.00)
-        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=240pF, C3=470pF, L2=120nH, C4=110pF, C5=240pF
-        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=910pF, L2=220nH, C4=240pF, C5=470pF
-        20m (14.175 MHz, Q=60) Nom: S11=-21.72 dB, S21=-0.270 dB, FCC=+ 2.8 dB | ±5% MC WC: S11=-18.24 dB, FCC=+-3.1 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-27.96 dB, S21=-0.302 dB, FCC=+ 7.0 dB | ±5% MC WC: S11=-23.56 dB, FCC=+ 0.9 dB
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=910pF+trim(18pF), L1=220nH, C2=130pF, C3=560pF, L2=220nH, C4=62pF, C5=82pF
+        40m BOM : C1=910pF+trim(18pF) || +2.7nF, L1=220nH, C2=130pF || +390pF, C3=560pF || +1.6nF, L2=220nH, C4=62pF || +180pF, C5=82pF || +240pF
+        20m (14.175 MHz, Q=60) Nom: S11= -8.96 dB, S21=-0.931 dB, FCC=+14.0 dB | ±2% C0G2 MC WC: S11= -7.85 dB, FCC=+10.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.26 dB, S21=-0.763 dB, FCC=+12.8 dB | ±2% C0G2 MC WC: S11=-17.65 dB, FCC=+ 9.4 dB
     
-      JA2GQP_1R_2C         | Reels: 2 ($6.00)
-        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=91pF+330pF, L2=120nH, C4=47pF+62pF, C5=75pF+160pF
-        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=36pF+820pF, L2=220nH, C4=5.6pF+240pF, C5=470pF
-        20m (14.175 MHz, Q=60) Nom: S11=-28.55 dB, S21=-0.228 dB, FCC=+10.2 dB | ±5% MC WC: S11=-22.70 dB, FCC=+ 1.1 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-28.59 dB, S21=-0.286 dB, FCC=+ 6.5 dB | ±5% MC WC: S11=-22.50 dB, FCC=+ 0.4 dB
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=910pF+1nF+trim(18pF), L1=120nH, C2=110pF+120pF, C3=82pF+820pF, L2=120nH, C4=6.8pF+110pF, C5=91pF+160pF
+        40m BOM : C1=910pF+1nF+trim(18pF) || +4.3nF, L1=120nH, C2=110pF+120pF || +680pF, C3=82pF+820pF || +2.7nF, L2=120nH, C4=6.8pF+110pF || +360pF, C5=91pF+160pF || +750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-15.49 dB, S21=-0.593 dB, FCC=+11.5 dB | ±2% C0G2 MC WC: S11=-12.11 dB, FCC=+ 8.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -9.99 dB, S21=-1.551 dB, FCC=+12.3 dB | ±2% C0G2 MC WC: S11= -7.75 dB, FCC=+ 8.7 dB
     
-      JA2GQP_MR_1C         | Reels: 4 ($12.00)
-        20m BOM : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
-        40m BOM : C1=180pF+trim(18pF), L1=220nH, C2=560pF, C3=1.6nF, L2=680nH, C4=75pF, C5=470pF
-        20m (14.175 MHz, Q=60) Nom: S11=-32.72 dB, S21=-0.313 dB, FCC=+25.5 dB | ±5% MC WC: S11=-22.82 dB, FCC=+19.9 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-44.30 dB, S21=-0.386 dB, FCC=+29.5 dB | ±5% MC WC: S11=-25.21 dB, FCC=+23.3 dB
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=510pF+trim(18pF), L1=150nH, C2=220pF, C3=910pF, L2=390nH, C4=36pF, C5=300pF
+        40m BOM : C1=510pF+trim(18pF) || +1.5nF, L1=150nH, C2=220pF || +680pF, C3=910pF || +2.7nF, L2=390nH, C4=36pF || +110pF, C5=300pF || +910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-16.14 dB, S21=-0.521 dB, FCC=+31.9 dB | ±2% C0G2 MC WC: S11=-13.53 dB, FCC=+26.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-17.99 dB, S21=-0.673 dB, FCC=+30.9 dB | ±2% C0G2 MC WC: S11=-14.72 dB, FCC=+27.0 dB
     
-      JA2GQP_MR_2C         | Reels: 4 ($12.00)
-        20m BOM : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
-        40m BOM : C1=6.2pF+180pF+trim(18pF), L1=220nH, C2=560pF, C3=82pF+1.5nF, L2=680nH, C4=8.2pF+68pF, C5=91pF+360pF
-        20m (14.175 MHz, Q=60) Nom: S11=-29.34 dB, S21=-0.340 dB, FCC=+35.6 dB | ±5% MC WC: S11=-20.86 dB, FCC=+26.8 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-39.48 dB, S21=-0.384 dB, FCC=+29.2 dB | ±5% MC WC: S11=-25.43 dB, FCC=+23.0 dB
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=62pF+470pF+trim(18pF), L1=150nH, C2=100pF+110pF, C3=75pF+820pF, L2=390nH, C4=36pF, C5=68pF+220pF
+        40m BOM : C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=100pF+110pF || +620pF, C3=75pF+820pF || +2.7nF, L2=390nH, C4=36pF || +110pF, C5=68pF+220pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.01 dB, S21=-0.487 dB, FCC=+40.5 dB | ±2% C0G2 MC WC: S11=-14.41 dB, FCC=+32.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-17.85 dB, S21=-0.664 dB, FCC=+40.0 dB | ±2% C0G2 MC WC: S11=-14.35 dB, FCC=+32.6 dB
     
-      4Element_1R_1C       | Reels: 2 ($6.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
-        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±5% MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-21.36 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±5% MC WC: S11=-17.94 dB, FCC=+ 5.8 dB
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=39pF+trim(18pF), L2=270nH, C2=110pF, C3=270pF
+        40m BOM : C1=39pF+trim(18pF) || +120pF, L2=270nH, C2=110pF || +330pF, C3=270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.12 dB, S21=-1.367 dB, FCC=+ 7.1 dB | ±2% C0G2 MC WC: S11= -5.84 dB, FCC=+ 3.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-16.69 dB, S21=-0.374 dB, FCC=+ 7.4 dB | ±2% C0G2 MC WC: S11=-14.59 dB, FCC=+ 3.5 dB
     
-      4Element_1R_2C       | Reels: 2 ($6.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
-        40m BOM : C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
-        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±5% MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-21.03 dB, S21=-0.321 dB, FCC=+ 7.1 dB | ±5% MC WC: S11=-19.14 dB, FCC=+ 6.6 dB
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=5.1pF+30pF+trim(18pF), L2=270nH, C2=6.8pF+110pF, C3=11pF+270pF
+        40m BOM : C1=5.1pF+30pF+trim(18pF) || +110pF, L2=270nH, C2=6.8pF+110pF || +360pF, C3=11pF+270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.16 dB, S21=-1.367 dB, FCC=+ 6.6 dB | ±2% C0G2 MC WC: S11= -5.85 dB, FCC=+ 6.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.02 dB, S21=-0.354 dB, FCC=+ 6.5 dB | ±2% C0G2 MC WC: S11=-16.24 dB, FCC=+ 6.1 dB
     
-      4Element_MR_1C       | Reels: 2 ($6.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
-        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±5% MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-21.36 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±5% MC WC: S11=-17.94 dB, FCC=+ 5.8 dB
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=39pF+trim(18pF), L2=270nH, C2=110pF, C3=270pF
+        40m BOM : C1=39pF+trim(18pF) || +120pF, L2=270nH, C2=110pF || +330pF, C3=270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.12 dB, S21=-1.367 dB, FCC=+ 7.1 dB | ±2% C0G2 MC WC: S11= -5.84 dB, FCC=+ 3.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-16.69 dB, S21=-0.374 dB, FCC=+ 7.4 dB | ±2% C0G2 MC WC: S11=-14.59 dB, FCC=+ 3.5 dB
     
-      4Element_MR_2C       | Reels: 2 ($6.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
-        40m BOM : C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
-        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±5% MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-21.03 dB, S21=-0.321 dB, FCC=+ 7.1 dB | ±5% MC WC: S11=-19.14 dB, FCC=+ 6.6 dB
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=5.1pF+30pF+trim(18pF), L2=270nH, C2=6.8pF+110pF, C3=11pF+270pF
+        40m BOM : C1=5.1pF+30pF+trim(18pF) || +110pF, L2=270nH, C2=6.8pF+110pF || +360pF, C3=11pF+270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.16 dB, S21=-1.367 dB, FCC=+ 6.6 dB | ±2% C0G2 MC WC: S11= -5.85 dB, FCC=+ 6.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.02 dB, S21=-0.354 dB, FCC=+ 6.5 dB | ±2% C0G2 MC WC: S11=-16.24 dB, FCC=+ 6.1 dB
     
-      LMatch_WB2CBA_1R_1C  | Reels: 2 ($6.00)
-        20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
-        40m BOM : Cm=2.7nF+trim(18pF), Lm=270nH, C1=2.2nF, L2=270nH, C3=4.7pF, L4=270nH, C5=620pF
-        20m (14.175 MHz, Q=60) Nom: S11=-17.36 dB, S21=-0.436 dB, FCC=+-2.0 dB | ±5% MC WC: S11=-14.49 dB, FCC=+-2.9 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-20.81 dB, S21=-0.445 dB, FCC=+-2.1 dB | ±5% MC WC: S11=-17.79 dB, FCC=+-3.1 dB
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=43pF+trim(18pF), Lm=220nH, C1=910pF, L2=220nH, C3=5.6pF, L4=220nH, C5=470pF
+        40m BOM : Cm=43pF+trim(18pF) || +130pF, Lm=220nH, C1=910pF || +2.7nF, L2=220nH, C3=5.6pF || +16pF, L4=220nH, C5=470pF || +1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.93 dB, S21=-0.533 dB, FCC=+ 4.6 dB | ±2% C0G2 MC WC: S11=-14.34 dB, FCC=+ 3.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-13.12 dB, S21=-1.090 dB, FCC=+ 5.3 dB | ±2% C0G2 MC WC: S11=-10.93 dB, FCC=+ 4.6 dB
     
-      LMatch_WB2CBA_1R_2C  | Reels: 2 ($6.00)
-        20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
-        40m BOM : Cm=560pF+2nF+trim(18pF), Lm=270nH, C1=390pF+1.8nF, L2=270nH, C3=4.7pF, L4=270nH, C5=56pF+560pF
-        20m (14.175 MHz, Q=60) Nom: S11=-18.16 dB, S21=-0.373 dB, FCC=+-1.1 dB | ±5% MC WC: S11=-15.91 dB, FCC=+-2.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-23.27 dB, S21=-0.428 dB, FCC=+-2.7 dB | ±5% MC WC: S11=-19.48 dB, FCC=+-3.7 dB
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=510pF+620pF+trim(18pF), Lm=180nH, C1=22pF+820pF, L2=180nH, C3=4.7pF, L4=180nH, C5=39pF+160pF
+        40m BOM : Cm=510pF+620pF+trim(18pF) || +3.3nF, Lm=180nH, C1=22pF+820pF || +2.4nF, L2=180nH, C3=4.7pF || +15pF, L4=180nH, C5=39pF+160pF || +620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.53 dB, S21=-0.367 dB, FCC=+-4.9 dB | ±2% C0G2 MC WC: S11=-15.67 dB, FCC=+-5.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.27 dB, S21=-0.565 dB, FCC=+-3.0 dB | ±2% C0G2 MC WC: S11=-16.14 dB, FCC=+-4.1 dB
     
-      LMatch_WB2CBA_MR_1C  | Reels: 6 ($18.00)
-        20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
-        40m BOM : Cm=510pF+trim(18pF), Lm=220nH, C1=2.4nF, L2=680nH, C3=1nF, L4=1uH, C5=180pF
-        20m (14.175 MHz, Q=60) Nom: S11=-27.01 dB, S21=-0.403 dB, FCC=+ 4.5 dB | ±5% MC WC: S11=-19.08 dB, FCC=+ 3.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-25.67 dB, S21=-0.529 dB, FCC=+ 3.6 dB | ±5% MC WC: S11=-18.69 dB, FCC=+ 2.6 dB
+      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+        20m BOM : Cm=620pF+trim(18pF), Lm=180nH, C1=910pF, L2=470nH, C3=240pF, L4=22nH, C5=33pF
+        40m BOM : Cm=620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=910pF || +2.7nF, L2=470nH, C3=240pF || +750pF, L4=22nH, C5=33pF || +100pF
+        20m (14.175 MHz, Q=60) Nom: S11=-23.60 dB, S21=-0.354 dB, FCC=+-0.9 dB | ±2% C0G2 MC WC: S11=-17.91 dB, FCC=+-1.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.38 dB, S21=-0.486 dB, FCC=+ 0.8 dB | ±2% C0G2 MC WC: S11=-18.23 dB, FCC=+-0.2 dB
     
-      LMatch_WB2CBA_MR_2C  | Reels: 6 ($18.00)
-        20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
-        40m BOM : Cm=240pF+270pF+trim(18pF), Lm=220nH, C1=11pF+2.4nF, L2=680nH, C3=27pF+1nF, L4=1uH, C5=7.5pF+160pF
-        20m (14.175 MHz, Q=60) Nom: S11=-26.51 dB, S21=-0.394 dB, FCC=+ 3.3 dB | ±5% MC WC: S11=-20.01 dB, FCC=+ 2.2 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-29.40 dB, S21=-0.533 dB, FCC=+ 3.9 dB | ±5% MC WC: S11=-20.51 dB, FCC=+ 2.9 dB
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=6.2pF+620pF+trim(18pF), Lm=180nH, C1=430pF+470pF, L2=470nH, C3=51pF+62pF, L4=22nH, C5=62pF+100pF
+        40m BOM : Cm=6.2pF+620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=430pF+470pF || +2.7nF, L2=470nH, C3=51pF+62pF || +330pF, L4=22nH, C5=62pF+100pF || +470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-19.78 dB, S21=-0.382 dB, FCC=+-0.8 dB | ±2% C0G2 MC WC: S11=-15.68 dB, FCC=+-1.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.90 dB, S21=-0.487 dB, FCC=+ 0.3 dB | ±2% C0G2 MC WC: S11=-18.02 dB, FCC=+-0.6 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [DBL_C: MILP nur Vervierfachung C (1x L, 4x C)] — Tight 4-Layer (1.0 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=1nF+trim(18pF), L1=220nH, C2=130pF, C3=560pF, L2=220nH, C4=62pF, C5=56pF
+        40m BOM : C1=1nF+trim(18pF) || +3nF, L1=220nH, C2=130pF || +390pF, C3=560pF || +1.6nF, L2=220nH, C4=62pF || +180pF, C5=56pF || +160pF
+        20m (14.175 MHz, Q=60) Nom: S11= -9.52 dB, S21=-0.859 dB, FCC=+16.3 dB | ±2% C0G2 MC WC: S11= -8.39 dB, FCC=+12.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.13 dB, S21=-0.762 dB, FCC=+16.0 dB | ±2% C0G2 MC WC: S11=-15.39 dB, FCC=+12.5 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=910pF+1nF+trim(18pF), L1=120nH, C2=8.2pF+220pF, C3=910pF, L2=120nH, C4=47pF+68pF, C5=120pF+130pF
+        40m BOM : C1=910pF+1nF+trim(18pF) || +4.3nF, L1=120nH, C2=8.2pF+220pF || +680pF, C3=910pF || +2.7nF, L2=120nH, C4=47pF+68pF || +330pF, C5=120pF+130pF || +750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-14.75 dB, S21=-0.625 dB, FCC=+12.6 dB | ±2% C0G2 MC WC: S11=-11.50 dB, FCC=+ 9.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-10.43 dB, S21=-1.521 dB, FCC=+12.4 dB | ±2% C0G2 MC WC: S11= -8.03 dB, FCC=+ 8.8 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=430pF+trim(18pF), L1=150nH, C2=200pF, C3=910pF, L2=390nH, C4=36pF, C5=300pF
+        40m BOM : C1=430pF+trim(18pF) || +1.3nF, L1=150nH, C2=200pF || +620pF, C3=910pF || +2.7nF, L2=390nH, C4=36pF || +110pF, C5=300pF || +910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.70 dB, S21=-0.480 dB, FCC=+33.5 dB | ±2% C0G2 MC WC: S11=-14.53 dB, FCC=+27.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-18.25 dB, S21=-0.656 dB, FCC=+39.6 dB | ±2% C0G2 MC WC: S11=-14.49 dB, FCC=+32.2 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=62pF+470pF+trim(18pF), L1=150nH, C2=8.2pF+200pF, C3=75pF+820pF, L2=390nH, C4=15pF+20pF, C5=68pF+220pF
+        40m BOM : C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=8.2pF+200pF || +620pF, C3=75pF+820pF || +2.7nF, L2=390nH, C4=15pF+20pF || +100pF, C5=68pF+220pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.06 dB, S21=-0.489 dB, FCC=+40.9 dB | ±2% C0G2 MC WC: S11=-14.36 dB, FCC=+32.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-17.13 dB, S21=-0.680 dB, FCC=+40.3 dB | ±2% C0G2 MC WC: S11=-13.89 dB, FCC=+33.3 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=39pF+trim(18pF), L2=270nH, C2=110pF, C3=270pF
+        40m BOM : C1=39pF+trim(18pF) || +120pF, L2=270nH, C2=110pF || +330pF, C3=270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.12 dB, S21=-1.370 dB, FCC=+ 7.0 dB | ±2% C0G2 MC WC: S11= -5.83 dB, FCC=+ 4.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-16.81 dB, S21=-0.373 dB, FCC=+ 7.4 dB | ±2% C0G2 MC WC: S11=-14.68 dB, FCC=+ 4.0 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=5.6pF+30pF+trim(18pF), L2=270nH, C2=5.6pF+110pF, C3=11pF+270pF
+        40m BOM : C1=5.6pF+30pF+trim(18pF) || +110pF, L2=270nH, C2=5.6pF+110pF || +360pF, C3=11pF+270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.18 dB, S21=-1.362 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11= -5.86 dB, FCC=+ 6.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.11 dB, S21=-0.354 dB, FCC=+ 6.5 dB | ±2% C0G2 MC WC: S11=-16.31 dB, FCC=+ 6.1 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=39pF+trim(18pF), L2=270nH, C2=110pF, C3=270pF
+        40m BOM : C1=39pF+trim(18pF) || +120pF, L2=270nH, C2=110pF || +330pF, C3=270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.12 dB, S21=-1.370 dB, FCC=+ 7.0 dB | ±2% C0G2 MC WC: S11= -5.83 dB, FCC=+ 4.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-16.81 dB, S21=-0.373 dB, FCC=+ 7.4 dB | ±2% C0G2 MC WC: S11=-14.68 dB, FCC=+ 4.0 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=5.6pF+30pF+trim(18pF), L2=270nH, C2=5.6pF+110pF, C3=11pF+270pF
+        40m BOM : C1=5.6pF+30pF+trim(18pF) || +110pF, L2=270nH, C2=5.6pF+110pF || +360pF, C3=11pF+270pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11= -6.18 dB, S21=-1.362 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11= -5.86 dB, FCC=+ 6.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.11 dB, S21=-0.354 dB, FCC=+ 6.5 dB | ±2% C0G2 MC WC: S11=-16.31 dB, FCC=+ 6.1 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=43pF+trim(18pF), Lm=220nH, C1=910pF, L2=220nH, C3=5.6pF, L4=220nH, C5=470pF
+        40m BOM : Cm=43pF+trim(18pF) || +130pF, Lm=220nH, C1=910pF || +2.7nF, L2=220nH, C3=5.6pF || +16pF, L4=220nH, C5=470pF || +1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-19.07 dB, S21=-0.524 dB, FCC=+ 5.2 dB | ±2% C0G2 MC WC: S11=-15.00 dB, FCC=+ 4.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-13.01 dB, S21=-1.107 dB, FCC=+ 5.8 dB | ±2% C0G2 MC WC: S11=-10.81 dB, FCC=+ 5.1 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=510pF+620pF+trim(18pF), Lm=180nH, C1=22pF+820pF, L2=180nH, C3=4.7pF, L4=180nH, C5=39pF+160pF
+        40m BOM : Cm=510pF+620pF+trim(18pF) || +3.3nF, Lm=180nH, C1=22pF+820pF || +2.4nF, L2=180nH, C3=4.7pF || +15pF, L4=180nH, C5=39pF+160pF || +620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.56 dB, S21=-0.370 dB, FCC=+-4.1 dB | ±2% C0G2 MC WC: S11=-15.72 dB, FCC=+-4.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.05 dB, S21=-0.562 dB, FCC=+-2.2 dB | ±2% C0G2 MC WC: S11=-16.57 dB, FCC=+-3.2 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+        20m BOM : Cm=620pF+trim(18pF), Lm=180nH, C1=910pF, L2=470nH, C3=240pF, L4=22nH, C5=33pF
+        40m BOM : Cm=620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=910pF || +2.7nF, L2=470nH, C3=240pF || +750pF, L4=22nH, C5=33pF || +100pF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.37 dB, S21=-0.356 dB, FCC=+-0.2 dB | ±2% C0G2 MC WC: S11=-18.24 dB, FCC=+-1.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.24 dB, S21=-0.489 dB, FCC=+ 1.4 dB | ±2% C0G2 MC WC: S11=-18.13 dB, FCC=+ 0.5 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=6.2pF+620pF+trim(18pF), Lm=180nH, C1=430pF+470pF, L2=470nH, C3=51pF+62pF, L4=22nH, C5=62pF+100pF
+        40m BOM : Cm=6.2pF+620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=430pF+470pF || +2.7nF, L2=470nH, C3=51pF+62pF || +330pF, L4=22nH, C5=62pF+100pF || +470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-20.28 dB, S21=-0.382 dB, FCC=+-0.2 dB | ±2% C0G2 MC WC: S11=-15.94 dB, FCC=+-1.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.79 dB, S21=-0.490 dB, FCC=+ 1.0 dB | ±2% C0G2 MC WC: S11=-17.95 dB, FCC=+ 0.0 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [DBL_C: MILP nur Vervierfachung C (1x L, 4x C)] — Conservative (2.8 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=1nF+trim(18pF), L1=220nH, C2=130pF, C3=560pF, L2=220nH, C4=56pF, C5=68pF
+        40m BOM : C1=1nF+trim(18pF) || +3nF, L1=220nH, C2=130pF || +390pF, C3=560pF || +1.6nF, L2=220nH, C4=56pF || +160pF, C5=68pF || +200pF
+        20m (14.175 MHz, Q=60) Nom: S11= -8.59 dB, S21=-1.002 dB, FCC=+21.6 dB | ±2% C0G2 MC WC: S11= -7.49 dB, FCC=+16.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-42.41 dB, S21=-0.756 dB, FCC=+17.3 dB | ±2% C0G2 MC WC: S11=-18.82 dB, FCC=+13.3 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=910pF+1nF+trim(18pF), L1=120nH, C2=8.2pF+220pF, C3=91pF+820pF, L2=120nH, C4=47pF+62pF, C5=12pF+240pF
+        40m BOM : C1=910pF+1nF+trim(18pF) || +4.3nF, L1=120nH, C2=8.2pF+220pF || +680pF, C3=91pF+820pF || +2.7nF, L2=120nH, C4=47pF+62pF || +330pF, C5=12pF+240pF || +750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-12.94 dB, S21=-0.719 dB, FCC=+16.7 dB | ±2% C0G2 MC WC: S11=-10.13 dB, FCC=+12.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-11.62 dB, S21=-1.442 dB, FCC=+15.5 dB | ±2% C0G2 MC WC: S11= -8.76 dB, FCC=+11.6 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=510pF+trim(18pF), L1=150nH, C2=200pF, C3=910pF, L2=390nH, C4=30pF, C5=300pF
+        40m BOM : C1=510pF+trim(18pF) || +1.5nF, L1=150nH, C2=200pF || +620pF, C3=910pF || +2.7nF, L2=390nH, C4=30pF || +91pF, C5=300pF || +910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.24 dB, S21=-0.496 dB, FCC=+41.5 dB | ±2% C0G2 MC WC: S11=-14.25 dB, FCC=+32.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-18.46 dB, S21=-0.655 dB, FCC=+41.2 dB | ±2% C0G2 MC WC: S11=-14.93 dB, FCC=+34.8 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=62pF+470pF+trim(18pF), L1=150nH, C2=91pF+110pF, C3=75pF+820pF, L2=470nH, C4=8.2pF+16pF, C5=68pF+220pF
+        40m BOM : C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=91pF+110pF || +620pF, C3=75pF+820pF || +2.7nF, L2=470nH, C4=8.2pF+16pF || +75pF, C5=68pF+220pF || +820pF
+        20m (14.175 MHz, Q=60) Nom: S11=-25.63 dB, S21=-0.515 dB, FCC=+43.5 dB | ±2% C0G2 MC WC: S11=-18.44 dB, FCC=+35.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.39 dB, S21=-0.634 dB, FCC=+42.5 dB | ±2% C0G2 MC WC: S11=-15.71 dB, FCC=+36.0 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=9.1pF+trim(18pF), L2=180nH, C2=160pF, C3=470pF
+        40m BOM : C1=9.1pF+trim(18pF) || +27pF, L2=180nH, C2=160pF || +470pF, C3=470pF || +1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.85 dB, S21=-0.297 dB, FCC=+ 8.3 dB | ±2% C0G2 MC WC: S11=-15.90 dB, FCC=+ 6.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -6.17 dB, S21=-1.733 dB, FCC=+ 7.0 dB | ±2% C0G2 MC WC: S11= -5.91 dB, FCC=+ 3.5 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=6.8pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=43pF+390pF
+        40m BOM : C1=6.8pF+trim(18pF) || +20pF, L2=150nH, C2=91pF+110pF || +620pF, C3=43pF+390pF || +1.3nF
+        20m (14.175 MHz, Q=60) Nom: S11=-13.61 dB, S21=-0.364 dB, FCC=+ 5.8 dB | ±2% C0G2 MC WC: S11=-12.30 dB, FCC=+ 5.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -6.40 dB, S21=-1.505 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11= -6.12 dB, FCC=+ 5.9 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=9.1pF+trim(18pF), L2=180nH, C2=160pF, C3=470pF
+        40m BOM : C1=9.1pF+trim(18pF) || +27pF, L2=180nH, C2=160pF || +470pF, C3=470pF || +1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.85 dB, S21=-0.297 dB, FCC=+ 8.3 dB | ±2% C0G2 MC WC: S11=-15.90 dB, FCC=+ 6.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -6.17 dB, S21=-1.733 dB, FCC=+ 7.0 dB | ±2% C0G2 MC WC: S11= -5.91 dB, FCC=+ 3.5 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=6.8pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=43pF+390pF
+        40m BOM : C1=6.8pF+trim(18pF) || +20pF, L2=150nH, C2=91pF+110pF || +620pF, C3=43pF+390pF || +1.3nF
+        20m (14.175 MHz, Q=60) Nom: S11=-13.61 dB, S21=-0.364 dB, FCC=+ 5.8 dB | ±2% C0G2 MC WC: S11=-12.30 dB, FCC=+ 5.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -6.40 dB, S21=-1.505 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11= -6.12 dB, FCC=+ 5.9 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=43pF+trim(18pF), Lm=220nH, C1=910pF, L2=220nH, C3=5.6pF, L4=220nH, C5=470pF
+        40m BOM : Cm=43pF+trim(18pF) || +130pF, Lm=220nH, C1=910pF || +2.7nF, L2=220nH, C3=5.6pF || +16pF, L4=220nH, C5=470pF || +1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-22.69 dB, S21=-0.516 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-16.92 dB, FCC=+ 6.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-12.67 dB, S21=-1.152 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-10.37 dB, FCC=+ 6.1 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=510pF+620pF+trim(18pF), Lm=180nH, C1=22pF+820pF, L2=180nH, C3=4.7pF, L4=180nH, C5=39pF+160pF
+        40m BOM : Cm=510pF+620pF+trim(18pF) || +3.3nF, Lm=180nH, C1=22pF+820pF || +2.4nF, L2=180nH, C3=4.7pF || +15pF, L4=180nH, C5=39pF+160pF || +620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.44 dB, S21=-0.379 dB, FCC=+-2.1 dB | ±2% C0G2 MC WC: S11=-15.55 dB, FCC=+-3.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.95 dB, S21=-0.557 dB, FCC=+-0.5 dB | ±2% C0G2 MC WC: S11=-17.52 dB, FCC=+-1.5 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+        20m BOM : Cm=620pF+trim(18pF), Lm=180nH, C1=910pF, L2=470nH, C3=240pF, L4=22nH, C5=33pF
+        40m BOM : Cm=620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=910pF || +2.7nF, L2=470nH, C3=240pF || +750pF, L4=22nH, C5=33pF || +100pF
+        20m (14.175 MHz, Q=60) Nom: S11=-25.11 dB, S21=-0.369 dB, FCC=+ 1.8 dB | ±2% C0G2 MC WC: S11=-18.56 dB, FCC=+ 0.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.66 dB, S21=-0.497 dB, FCC=+ 2.8 dB | ±2% C0G2 MC WC: S11=-17.73 dB, FCC=+ 1.9 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=6.2pF+620pF+trim(18pF), Lm=180nH, C1=430pF+470pF, L2=470nH, C3=51pF+62pF, L4=22nH, C5=62pF+100pF
+        40m BOM : Cm=6.2pF+620pF+trim(18pF) || +1.8nF, Lm=180nH, C1=430pF+470pF || +2.7nF, L2=470nH, C3=51pF+62pF || +330pF, L4=22nH, C5=62pF+100pF || +470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-20.87 dB, S21=-0.394 dB, FCC=+ 1.8 dB | ±2% C0G2 MC WC: S11=-16.22 dB, FCC=+ 1.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.44 dB, S21=-0.498 dB, FCC=+ 2.3 dB | ±2% C0G2 MC WC: S11=-17.65 dB, FCC=+ 1.4 dB
+    
+    --- 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
 
 
 
@@ -3947,94 +4300,250 @@ if __name__ == "__main__":
     
 
 
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
+    
+    --- 40m Converted [L fest, 4x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
+
+
 
     
-![png](Unified_files/Unified_0_12.png)
+![png](Unified_files/Unified_0_13.png)
     
 
 
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 40m Converted [L fest, 4x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
     
     ======================================================================================
-    2. TX MATCH+LPF [OPT_C: MILP Optimierung nur C frei auf 40m (L fest)] (7.96Ω -> 50Ω)
+    2. TX MATCH+LPF [OPT_LC: MILP Optimierung C + L frei auf 40m] — Ideal (0 nH) (7.96Ω -> 50Ω)
     ======================================================================================
     
-      JA2GQP_1R_1C         | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=240pF, C3=470pF, L2=120nH, C4=110pF, C5=240pF
-        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1.1nF, C3=4.3nF, L2=120nH, C4=510pF, C5=2.2nF
-        20m (14.175 MHz, Q=60) Nom: S11=-21.72 dB, S21=-0.270 dB, FCC=+ 2.8 dB | ±5% MC WC: S11=-18.24 dB, FCC=+-3.1 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -1.44 dB, S21=-7.084 dB, FCC=+19.9 dB | ±5% MC WC: S11= -1.37 dB, FCC=+16.1 dB
+      JA2GQP_1R_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=120pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=910pF, L2=220nH, C4=240pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.40 dB, S21=-0.248 dB, FCC=+ 5.3 dB | ±2% C0G2 MC WC: S11=-20.02 dB, FCC=+-1.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.66 dB, S21=-0.299 dB, FCC=+ 4.4 dB | ±2% C0G2 MC WC: S11=-23.15 dB, FCC=+-2.5 dB
     
-      JA2GQP_1R_2C         | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=91pF+330pF, L2=120nH, C4=47pF+62pF, C5=75pF+160pF
-        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+1.1nF, C3=910pF+1nF, L2=120nH, C4=180pF+270pF, C5=4.3nF+4.3nF
-        20m (14.175 MHz, Q=60) Nom: S11=-28.55 dB, S21=-0.228 dB, FCC=+10.2 dB | ±5% MC WC: S11=-22.70 dB, FCC=+ 1.1 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -0.51 dB, S21=-14.609 dB, FCC=+19.2 dB | ±5% MC WC: S11= -0.49 dB, FCC=+16.9 dB
+      JA2GQP_1R_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=33pF+390pF, L2=120nH, C4=6.8pF+110pF, C5=75pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=11pF+560pF, C3=36pF+820pF, L2=220nH, C4=33pF+220pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.70 dB, S21=-0.231 dB, FCC=+10.0 dB | ±2% C0G2 MC WC: S11=-22.35 dB, FCC=+ 1.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.52 dB, S21=-0.286 dB, FCC=+ 6.4 dB | ±2% C0G2 MC WC: S11=-22.39 dB, FCC=+-0.1 dB
     
-      JA2GQP_MR_1C         | Reels: 2 ($6.00)
-        20m BOM : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
-        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1nF, C3=820pF, L2=330nH, C4=160pF, C5=820pF
-        20m (14.175 MHz, Q=60) Nom: S11=-32.72 dB, S21=-0.313 dB, FCC=+25.5 dB | ±5% MC WC: S11=-22.82 dB, FCC=+19.9 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-34.41 dB, S21=-0.283 dB, FCC=+10.7 dB | ±5% MC WC: S11=-24.85 dB, FCC=+ 2.8 dB
+      JA2GQP_MR_1C         | Reels: 4 ($12.00)
+        20m BOM : C1=51pF+trim(18pF), L1=120nH, C2=270pF, C3=820pF, L2=390nH, C4=36pF, C5=240pF
+        40m BOM : C1=5.1pF+trim(18pF), L1=220nH, C2=560pF, C3=1.8nF, L2=820nH, C4=68pF, C5=510pF
+        20m (14.175 MHz, Q=60) Nom: S11=-36.50 dB, S21=-0.330 dB, FCC=+28.8 dB | ±2% C0G2 MC WC: S11=-23.85 dB, FCC=+22.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.23 dB, S21=-0.491 dB, FCC=+30.8 dB | ±2% C0G2 MC WC: S11=-18.57 dB, FCC=+23.8 dB
     
-      JA2GQP_MR_2C         | Reels: 2 ($6.00)
-        20m BOM : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
-        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=18pF+1nF, C3=43pF+820pF, L2=330nH, C4=43pF+120pF, C5=47pF+750pF
-        20m (14.175 MHz, Q=60) Nom: S11=-29.34 dB, S21=-0.340 dB, FCC=+35.6 dB | ±5% MC WC: S11=-20.86 dB, FCC=+26.8 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-39.35 dB, S21=-0.279 dB, FCC=+13.5 dB | ±5% MC WC: S11=-26.51 dB, FCC=+ 6.3 dB
+      JA2GQP_MR_2C         | Reels: 4 ($12.00)
+        20m BOM : C1=22pF+30pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=300pF+510pF, L2=390nH, C4=36pF, C5=18pF+220pF
+        40m BOM : C1=5.1pF+trim(18pF), L1=220nH, C2=11pF+560pF, C3=200pF+1.5nF, L2=820nH, C4=68pF, C5=510pF
+        20m (14.175 MHz, Q=60) Nom: S11=-34.41 dB, S21=-0.324 dB, FCC=+34.1 dB | ±2% C0G2 MC WC: S11=-23.20 dB, FCC=+26.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.44 dB, S21=-0.464 dB, FCC=+32.5 dB | ±2% C0G2 MC WC: S11=-17.81 dB, FCC=+26.1 dB
     
-      4Element_1R_1C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
-        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±5% MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -5.00 dB, S21=-2.264 dB, FCC=+ 3.7 dB | ±5% MC WC: S11= -4.79 dB, FCC=+ 1.2 dB
+      4Element_1R_1C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.91 dB, S21=-0.235 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-20.98 dB, FCC=+ 5.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.61 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-17.41 dB, FCC=+ 5.8 dB
     
-      4Element_1R_2C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
-        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=47pF+910pF, C3=750pF+1.5nF
-        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±5% MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -4.86 dB, S21=-2.382 dB, FCC=+ 0.6 dB | ±5% MC WC: S11= -4.66 dB, FCC=+-1.2 dB
+      4Element_1R_2C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=330nH, C2=51pF+330pF, C3=430pF+620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.61 dB, S21=-0.232 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-21.04 dB, FCC=+ 6.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.40 dB, S21=-0.369 dB, FCC=+ 7.4 dB | ±2% C0G2 MC WC: S11=-16.63 dB, FCC=+ 6.9 dB
     
-      4Element_MR_1C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
-        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±5% MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -5.00 dB, S21=-2.264 dB, FCC=+ 3.7 dB | ±5% MC WC: S11= -4.79 dB, FCC=+ 1.2 dB
+      4Element_MR_1C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.91 dB, S21=-0.235 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-20.98 dB, FCC=+ 5.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.61 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-17.41 dB, FCC=+ 5.8 dB
     
-      4Element_MR_2C       | Reels: 1 ($3.00)
-        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
-        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=47pF+910pF, C3=750pF+1.5nF
-        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±5% MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11= -4.86 dB, S21=-2.382 dB, FCC=+ 0.6 dB | ±5% MC WC: S11= -4.66 dB, FCC=+-1.2 dB
+      4Element_MR_2C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=330nH, C2=51pF+330pF, C3=430pF+620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.61 dB, S21=-0.232 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-21.04 dB, FCC=+ 6.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.40 dB, S21=-0.369 dB, FCC=+ 7.4 dB | ±2% C0G2 MC WC: S11=-16.63 dB, FCC=+ 6.9 dB
     
-      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+      LMatch_WB2CBA_1R_1C  | Reels: 2 ($6.00)
         20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
-        40m BOM : Cm=1.6nF+trim(18pF), Lm=150nH, C1=4.7pF, L2=150nH, C3=4.7pF, L4=150nH, C5=1.2nF
-        20m (14.175 MHz, Q=60) Nom: S11=-17.36 dB, S21=-0.436 dB, FCC=+-2.0 dB | ±5% MC WC: S11=-14.49 dB, FCC=+-2.9 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-25.94 dB, S21=-0.336 dB, FCC=+-10.4 dB | ±5% MC WC: S11=-22.09 dB, FCC=+-10.9 dB
+        40m BOM : Cm=2.7nF+trim(18pF), Lm=270nH, C1=2.2nF, L2=270nH, C3=4.7pF, L4=270nH, C5=620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.87 dB, S21=-0.398 dB, FCC=+-4.9 dB | ±2% C0G2 MC WC: S11=-15.69 dB, FCC=+-5.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.52 dB, S21=-0.434 dB, FCC=+-3.8 dB | ±2% C0G2 MC WC: S11=-18.33 dB, FCC=+-4.7 dB
     
-      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+      LMatch_WB2CBA_1R_2C  | Reels: 2 ($6.00)
         20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
-        40m BOM : Cm=750pF+910pF+trim(18pF), Lm=150nH, C1=47pF, L2=150nH, C3=4.7pF, L4=150nH, C5=4.7pF+1.2nF
-        20m (14.175 MHz, Q=60) Nom: S11=-18.16 dB, S21=-0.373 dB, FCC=+-1.1 dB | ±5% MC WC: S11=-15.91 dB, FCC=+-2.0 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-26.28 dB, S21=-0.338 dB, FCC=+-10.4 dB | ±5% MC WC: S11=-22.50 dB, FCC=+-10.9 dB
+        40m BOM : Cm=560pF+2nF+trim(18pF), Lm=270nH, C1=390pF+1.8nF, L2=270nH, C3=4.7pF, L4=270nH, C5=56pF+560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.86 dB, S21=-0.354 dB, FCC=+-4.2 dB | ±2% C0G2 MC WC: S11=-16.55 dB, FCC=+-5.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-24.23 dB, S21=-0.418 dB, FCC=+-4.3 dB | ±2% C0G2 MC WC: S11=-20.20 dB, FCC=+-5.3 dB
     
-      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+      LMatch_WB2CBA_MR_1C  | Reels: 6 ($18.00)
         20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
-        40m BOM : Cm=2.7nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=1.6nF, L4=330nH, C5=110pF
-        20m (14.175 MHz, Q=60) Nom: S11=-27.01 dB, S21=-0.403 dB, FCC=+ 4.5 dB | ±5% MC WC: S11=-19.08 dB, FCC=+ 3.4 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-24.65 dB, S21=-0.460 dB, FCC=+-7.0 dB | ±5% MC WC: S11=-18.16 dB, FCC=+-7.6 dB
+        40m BOM : Cm=510pF+trim(18pF), Lm=220nH, C1=2.4nF, L2=680nH, C3=1nF, L4=1uH, C5=180pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.59 dB, S21=-0.385 dB, FCC=+ 0.3 dB | ±2% C0G2 MC WC: S11=-20.21 dB, FCC=+-0.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-25.54 dB, S21=-0.519 dB, FCC=+ 1.7 dB | ±2% C0G2 MC WC: S11=-18.75 dB, FCC=+ 0.7 dB
     
-      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+      LMatch_WB2CBA_MR_2C  | Reels: 6 ($18.00)
         20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
-        40m BOM : Cm=680pF+2.2nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=56pF+1.6nF, L4=330nH, C5=36pF+36pF
-        20m (14.175 MHz, Q=60) Nom: S11=-26.51 dB, S21=-0.394 dB, FCC=+ 3.3 dB | ±5% MC WC: S11=-20.01 dB, FCC=+ 2.2 dB
-        40m ( 7.10 MHz, Q=45) Nom: S11=-25.56 dB, S21=-0.484 dB, FCC=+-5.5 dB | ±5% MC WC: S11=-18.28 dB, FCC=+-6.1 dB
-
-
-
+        40m BOM : Cm=240pF+270pF+trim(18pF), Lm=220nH, C1=11pF+2.4nF, L2=680nH, C3=27pF+1nF, L4=1uH, C5=7.5pF+160pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.12 dB, S21=-0.383 dB, FCC=+-0.8 dB | ±2% C0G2 MC WC: S11=-19.82 dB, FCC=+-1.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.15 dB, S21=-0.523 dB, FCC=+ 2.0 dB | ±2% C0G2 MC WC: S11=-20.34 dB, FCC=+ 1.0 dB
     
-![png](Unified_files/Unified_0_14.png)
+    ======================================================================================
+    2. TX MATCH+LPF [OPT_LC: MILP Optimierung C + L frei auf 40m] — Tight 4-Layer (1.0 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
     
+      JA2GQP_1R_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=120pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=910pF, L2=220nH, C4=240pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-23.91 dB, S21=-0.251 dB, FCC=+ 3.4 dB | ±2% C0G2 MC WC: S11=-19.68 dB, FCC=+-2.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.70 dB, S21=-0.300 dB, FCC=+ 5.6 dB | ±2% C0G2 MC WC: S11=-23.24 dB, FCC=+-1.6 dB
+    
+      JA2GQP_1R_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=33pF+390pF, L2=120nH, C4=47pF+68pF, C5=75pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=7.5pF+560pF, C3=36pF+820pF, L2=220nH, C4=12pF+240pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.91 dB, S21=-0.230 dB, FCC=+10.1 dB | ±2% C0G2 MC WC: S11=-22.39 dB, FCC=+ 1.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.49 dB, S21=-0.286 dB, FCC=+ 6.5 dB | ±2% C0G2 MC WC: S11=-22.40 dB, FCC=+-0.1 dB
+    
+      JA2GQP_MR_1C         | Reels: 4 ($12.00)
+        20m BOM : C1=390pF+trim(18pF), L1=120nH, C2=240pF, C3=750pF, L2=270nH, C4=51pF, C5=220pF
+        40m BOM : C1=51pF+trim(18pF), L1=180nH, C2=680pF, C3=1.6nF, L2=560nH, C4=100pF, C5=510pF
+        20m (14.175 MHz, Q=60) Nom: S11=-33.55 dB, S21=-0.290 dB, FCC=+16.8 dB | ±2% C0G2 MC WC: S11=-23.08 dB, FCC=+12.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.65 dB, S21=-0.346 dB, FCC=+24.0 dB | ±2% C0G2 MC WC: S11=-23.22 dB, FCC=+16.9 dB
+    
+      JA2GQP_MR_2C         | Reels: 4 ($12.00)
+        20m BOM : C1=160pF+180pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=15pF+820pF, L2=330nH, C4=5.6pF+36pF, C5=91pF+160pF
+        40m BOM : C1=6.8pF+43pF+trim(18pF), L1=180nH, C2=13pF+680pF, C3=18pF+1.6nF, L2=560nH, C4=7.5pF+91pF, C5=510pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.66 dB, S21=-0.327 dB, FCC=+34.2 dB | ±2% C0G2 MC WC: S11=-20.60 dB, FCC=+26.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.17 dB, S21=-0.354 dB, FCC=+26.2 dB | ±2% C0G2 MC WC: S11=-22.49 dB, FCC=+19.6 dB
+    
+      4Element_1R_1C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.49 dB, S21=-0.260 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-20.96 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.81 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-17.55 dB, FCC=+ 5.9 dB
+    
+      4Element_1R_2C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=8.2pF+200pF, C3=7.5pF+510pF
+        40m BOM : C1=6.2pF+trim(18pF), L2=330nH, C2=18pF+360pF, C3=36pF+910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.35 dB, S21=-0.232 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-21.34 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.90 dB, S21=-0.324 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-18.36 dB, FCC=+ 6.3 dB
+    
+      4Element_MR_1C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.49 dB, S21=-0.260 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-20.96 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.81 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-17.55 dB, FCC=+ 5.9 dB
+    
+      4Element_MR_2C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=8.2pF+200pF, C3=7.5pF+510pF
+        40m BOM : C1=6.2pF+trim(18pF), L2=330nH, C2=18pF+360pF, C3=36pF+910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.35 dB, S21=-0.232 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-21.34 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-19.90 dB, S21=-0.324 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-18.36 dB, FCC=+ 6.3 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 2 ($6.00)
+        20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=2.7nF+trim(18pF), Lm=270nH, C1=2.2nF, L2=270nH, C3=4.7pF, L4=270nH, C5=620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.37 dB, S21=-0.410 dB, FCC=+-4.0 dB | ±2% C0G2 MC WC: S11=-15.30 dB, FCC=+-4.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.33 dB, S21=-0.437 dB, FCC=+-3.3 dB | ±2% C0G2 MC WC: S11=-18.18 dB, FCC=+-4.2 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 2 ($6.00)
+        20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
+        40m BOM : Cm=560pF+2nF+trim(18pF), Lm=270nH, C1=390pF+1.8nF, L2=270nH, C3=4.7pF, L4=270nH, C5=56pF+560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.70 dB, S21=-0.359 dB, FCC=+-3.3 dB | ±2% C0G2 MC WC: S11=-16.39 dB, FCC=+-4.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.97 dB, S21=-0.421 dB, FCC=+-3.8 dB | ±2% C0G2 MC WC: S11=-20.01 dB, FCC=+-4.8 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 6 ($18.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
+        40m BOM : Cm=510pF+trim(18pF), Lm=220nH, C1=2.4nF, L2=680nH, C3=1nF, L4=1uH, C5=180pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.02 dB, S21=-0.390 dB, FCC=+ 1.6 dB | ±2% C0G2 MC WC: S11=-19.96 dB, FCC=+ 0.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-25.49 dB, S21=-0.521 dB, FCC=+ 2.2 dB | ±2% C0G2 MC WC: S11=-18.69 dB, FCC=+ 1.2 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 6 ($18.00)
+        20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
+        40m BOM : Cm=240pF+270pF+trim(18pF), Lm=220nH, C1=11pF+2.4nF, L2=680nH, C3=27pF+1nF, L4=1uH, C5=7.5pF+160pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.12 dB, S21=-0.387 dB, FCC=+ 0.4 dB | ±2% C0G2 MC WC: S11=-19.79 dB, FCC=+-0.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.42 dB, S21=-0.525 dB, FCC=+ 2.5 dB | ±2% C0G2 MC WC: S11=-20.34 dB, FCC=+ 1.5 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [OPT_LC: MILP Optimierung C + L frei auf 40m] — Conservative (2.8 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=240pF, C3=470pF, L2=120nH, C4=110pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=910pF, L2=220nH, C4=240pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-21.72 dB, S21=-0.270 dB, FCC=+ 2.8 dB | ±2% C0G2 MC WC: S11=-18.24 dB, FCC=+-3.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-27.96 dB, S21=-0.302 dB, FCC=+ 7.0 dB | ±2% C0G2 MC WC: S11=-23.56 dB, FCC=+ 0.9 dB
+    
+      JA2GQP_1R_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=91pF+330pF, L2=120nH, C4=47pF+62pF, C5=75pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=36pF+820pF, L2=220nH, C4=5.6pF+240pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.55 dB, S21=-0.228 dB, FCC=+10.2 dB | ±2% C0G2 MC WC: S11=-22.70 dB, FCC=+ 1.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-28.59 dB, S21=-0.286 dB, FCC=+ 6.5 dB | ±2% C0G2 MC WC: S11=-22.50 dB, FCC=+ 0.4 dB
+    
+      JA2GQP_MR_1C         | Reels: 4 ($12.00)
+        20m BOM : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
+        40m BOM : C1=180pF+trim(18pF), L1=220nH, C2=560pF, C3=1.6nF, L2=680nH, C4=75pF, C5=470pF
+        20m (14.175 MHz, Q=60) Nom: S11=-32.72 dB, S21=-0.313 dB, FCC=+25.5 dB | ±2% C0G2 MC WC: S11=-22.82 dB, FCC=+19.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-44.30 dB, S21=-0.386 dB, FCC=+29.5 dB | ±2% C0G2 MC WC: S11=-25.21 dB, FCC=+23.3 dB
+    
+      JA2GQP_MR_2C         | Reels: 4 ($12.00)
+        20m BOM : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
+        40m BOM : C1=6.2pF+180pF+trim(18pF), L1=220nH, C2=560pF, C3=82pF+1.5nF, L2=680nH, C4=8.2pF+68pF, C5=91pF+360pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.34 dB, S21=-0.340 dB, FCC=+35.6 dB | ±2% C0G2 MC WC: S11=-20.86 dB, FCC=+26.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-39.48 dB, S21=-0.384 dB, FCC=+29.2 dB | ±2% C0G2 MC WC: S11=-25.43 dB, FCC=+23.0 dB
+    
+      4Element_1R_1C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.36 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-17.94 dB, FCC=+ 5.8 dB
+    
+      4Element_1R_2C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±2% C0G2 MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.03 dB, S21=-0.321 dB, FCC=+ 7.1 dB | ±2% C0G2 MC WC: S11=-19.14 dB, FCC=+ 6.6 dB
+    
+      4Element_MR_1C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.36 dB, S21=-0.334 dB, FCC=+ 6.3 dB | ±2% C0G2 MC WC: S11=-17.94 dB, FCC=+ 5.8 dB
+    
+      4Element_MR_2C       | Reels: 2 ($6.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±2% C0G2 MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-21.03 dB, S21=-0.321 dB, FCC=+ 7.1 dB | ±2% C0G2 MC WC: S11=-19.14 dB, FCC=+ 6.6 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 2 ($6.00)
+        20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=2.7nF+trim(18pF), Lm=270nH, C1=2.2nF, L2=270nH, C3=4.7pF, L4=270nH, C5=620pF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.36 dB, S21=-0.436 dB, FCC=+-2.0 dB | ±2% C0G2 MC WC: S11=-14.49 dB, FCC=+-2.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-20.81 dB, S21=-0.445 dB, FCC=+-2.1 dB | ±2% C0G2 MC WC: S11=-17.79 dB, FCC=+-3.1 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 2 ($6.00)
+        20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
+        40m BOM : Cm=560pF+2nF+trim(18pF), Lm=270nH, C1=390pF+1.8nF, L2=270nH, C3=4.7pF, L4=270nH, C5=56pF+560pF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.16 dB, S21=-0.373 dB, FCC=+-1.1 dB | ±2% C0G2 MC WC: S11=-15.91 dB, FCC=+-2.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.27 dB, S21=-0.428 dB, FCC=+-2.7 dB | ±2% C0G2 MC WC: S11=-19.48 dB, FCC=+-3.7 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 6 ($18.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
+        40m BOM : Cm=510pF+trim(18pF), Lm=220nH, C1=2.4nF, L2=680nH, C3=1nF, L4=1uH, C5=180pF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.01 dB, S21=-0.403 dB, FCC=+ 4.5 dB | ±2% C0G2 MC WC: S11=-19.08 dB, FCC=+ 3.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-25.67 dB, S21=-0.529 dB, FCC=+ 3.6 dB | ±2% C0G2 MC WC: S11=-18.69 dB, FCC=+ 2.6 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 6 ($18.00)
+        20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
+        40m BOM : Cm=240pF+270pF+trim(18pF), Lm=220nH, C1=11pF+2.4nF, L2=680nH, C3=27pF+1nF, L4=1uH, C5=7.5pF+160pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.51 dB, S21=-0.394 dB, FCC=+ 3.3 dB | ±2% C0G2 MC WC: S11=-20.01 dB, FCC=+ 2.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-29.40 dB, S21=-0.533 dB, FCC=+ 3.9 dB | ±2% C0G2 MC WC: S11=-20.51 dB, FCC=+ 2.9 dB
+    
+    --- 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
 
 
 
@@ -4043,6 +4552,272 @@ if __name__ == "__main__":
     
 
 
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
+    
+    --- 40m Converted [2x L, 2x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
+
+
+
+    
+![png](Unified_files/Unified_0_17.png)
+    
+
+
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 40m Converted [2x L, 2x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
+    
+    ======================================================================================
+    2. TX MATCH+LPF [OPT_C: MILP Optimierung nur C frei auf 40m (L fest)] — Ideal (0 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=120pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1.2nF, C3=4.3nF, L2=120nH, C4=510pF, C5=2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.40 dB, S21=-0.248 dB, FCC=+ 5.3 dB | ±2% C0G2 MC WC: S11=-20.02 dB, FCC=+-1.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -1.46 dB, S21=-7.032 dB, FCC=+12.4 dB | ±2% C0G2 MC WC: S11= -1.39 dB, FCC=+ 9.6 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=33pF+390pF, L2=120nH, C4=6.8pF+110pF, C5=75pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=27pF+1.2nF, C3=820pF+1.1nF, L2=120nH, C4=75pF+390pF, C5=4.3nF+4.3nF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.70 dB, S21=-0.231 dB, FCC=+10.0 dB | ±2% C0G2 MC WC: S11=-22.35 dB, FCC=+ 1.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -0.53 dB, S21=-14.242 dB, FCC=+16.9 dB | ±2% C0G2 MC WC: S11= -0.51 dB, FCC=+14.6 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=51pF+trim(18pF), L1=120nH, C2=270pF, C3=820pF, L2=390nH, C4=36pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1nF, C3=1.2nF, L2=390nH, C4=150pF, C5=750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-36.50 dB, S21=-0.330 dB, FCC=+28.8 dB | ±2% C0G2 MC WC: S11=-23.85 dB, FCC=+22.3 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-40.00 dB, S21=-0.289 dB, FCC=+12.2 dB | ±2% C0G2 MC WC: S11=-26.28 dB, FCC=+ 6.5 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=22pF+30pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=300pF+510pF, L2=390nH, C4=36pF, C5=18pF+220pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=47pF+1nF, C3=1.2nF, L2=390nH, C4=68pF+75pF, C5=750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-34.41 dB, S21=-0.324 dB, FCC=+34.1 dB | ±2% C0G2 MC WC: S11=-23.20 dB, FCC=+26.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-37.30 dB, S21=-0.292 dB, FCC=+18.7 dB | ±2% C0G2 MC WC: S11=-26.50 dB, FCC=+11.9 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.91 dB, S21=-0.235 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-20.98 dB, FCC=+ 5.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -5.09 dB, S21=-2.206 dB, FCC=+ 5.5 dB | ±2% C0G2 MC WC: S11= -4.88 dB, FCC=+ 2.4 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=470pF+510pF, C3=51pF+2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.61 dB, S21=-0.232 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-21.04 dB, FCC=+ 6.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -4.97 dB, S21=-2.322 dB, FCC=+ 0.3 dB | ±2% C0G2 MC WC: S11= -4.76 dB, FCC=+-1.5 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.91 dB, S21=-0.235 dB, FCC=+ 6.0 dB | ±2% C0G2 MC WC: S11=-20.98 dB, FCC=+ 5.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -5.09 dB, S21=-2.206 dB, FCC=+ 5.5 dB | ±2% C0G2 MC WC: S11= -4.88 dB, FCC=+ 2.4 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=470pF+510pF, C3=51pF+2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.61 dB, S21=-0.232 dB, FCC=+ 6.7 dB | ±2% C0G2 MC WC: S11=-21.04 dB, FCC=+ 6.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -4.97 dB, S21=-2.322 dB, FCC=+ 0.3 dB | ±2% C0G2 MC WC: S11= -4.76 dB, FCC=+-1.5 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=1.6nF+trim(18pF), Lm=150nH, C1=4.7pF, L2=150nH, C3=4.7pF, L4=150nH, C5=1.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.87 dB, S21=-0.398 dB, FCC=+-4.9 dB | ±2% C0G2 MC WC: S11=-15.69 dB, FCC=+-5.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.17 dB, S21=-0.331 dB, FCC=+-11.0 dB | ±2% C0G2 MC WC: S11=-22.85 dB, FCC=+-11.5 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
+        40m BOM : Cm=750pF+910pF+trim(18pF), Lm=150nH, C1=47pF, L2=150nH, C3=4.7pF, L4=150nH, C5=4.7pF+1.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.86 dB, S21=-0.354 dB, FCC=+-4.2 dB | ±2% C0G2 MC WC: S11=-16.55 dB, FCC=+-5.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.42 dB, S21=-0.333 dB, FCC=+-11.0 dB | ±2% C0G2 MC WC: S11=-22.99 dB, FCC=+-11.5 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
+        40m BOM : Cm=2.7nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=1.6nF, L4=330nH, C5=110pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.59 dB, S21=-0.385 dB, FCC=+ 0.3 dB | ±2% C0G2 MC WC: S11=-20.21 dB, FCC=+-0.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-22.79 dB, S21=-0.459 dB, FCC=+-8.0 dB | ±2% C0G2 MC WC: S11=-17.32 dB, FCC=+-8.6 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
+        40m BOM : Cm=680pF+2.2nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=56pF+1.6nF, L4=330nH, C5=36pF+36pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.12 dB, S21=-0.383 dB, FCC=+-0.8 dB | ±2% C0G2 MC WC: S11=-19.82 dB, FCC=+-1.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.28 dB, S21=-0.483 dB, FCC=+-6.6 dB | ±2% C0G2 MC WC: S11=-17.31 dB, FCC=+-7.1 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [OPT_C: MILP Optimierung nur C frei auf 40m (L fest)] — Tight 4-Layer (1.0 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=270pF, C3=430pF, L2=120nH, C4=120pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1.2nF, C3=4.3nF, L2=120nH, C4=510pF, C5=2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-23.91 dB, S21=-0.251 dB, FCC=+ 3.4 dB | ±2% C0G2 MC WC: S11=-19.68 dB, FCC=+-2.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -1.45 dB, S21=-7.074 dB, FCC=+12.4 dB | ±2% C0G2 MC WC: S11= -1.38 dB, FCC=+ 9.7 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=33pF+390pF, L2=120nH, C4=47pF+68pF, C5=75pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=16pF+1.2nF, C3=910pF+1nF, L2=120nH, C4=220pF+240pF, C5=4.3nF+4.3nF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.91 dB, S21=-0.230 dB, FCC=+10.1 dB | ±2% C0G2 MC WC: S11=-22.39 dB, FCC=+ 1.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -0.52 dB, S21=-14.381 dB, FCC=+17.6 dB | ±2% C0G2 MC WC: S11= -0.50 dB, FCC=+15.3 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=390pF+trim(18pF), L1=120nH, C2=240pF, C3=750pF, L2=270nH, C4=51pF, C5=220pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1nF, C3=620pF, L2=270nH, C4=200pF, C5=910pF
+        20m (14.175 MHz, Q=60) Nom: S11=-33.55 dB, S21=-0.290 dB, FCC=+16.8 dB | ±2% C0G2 MC WC: S11=-23.08 dB, FCC=+12.6 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-25.22 dB, S21=-0.300 dB, FCC=+-1.0 dB | ±2% C0G2 MC WC: S11=-22.83 dB, FCC=+-8.9 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=160pF+180pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=15pF+820pF, L2=330nH, C4=5.6pF+36pF, C5=91pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=36pF+1nF, C3=360pF+510pF, L2=330nH, C4=68pF+100pF, C5=43pF+750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.66 dB, S21=-0.327 dB, FCC=+34.2 dB | ±2% C0G2 MC WC: S11=-20.60 dB, FCC=+26.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-38.17 dB, S21=-0.278 dB, FCC=+13.3 dB | ±2% C0G2 MC WC: S11=-25.81 dB, FCC=+ 5.9 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.49 dB, S21=-0.260 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-20.96 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -5.06 dB, S21=-2.226 dB, FCC=+ 4.9 dB | ±2% C0G2 MC WC: S11= -4.85 dB, FCC=+ 2.0 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=8.2pF+200pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=62pF+910pF, C3=51pF+2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.35 dB, S21=-0.232 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-21.34 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -4.92 dB, S21=-2.344 dB, FCC=+ 0.5 dB | ±2% C0G2 MC WC: S11= -4.72 dB, FCC=+-1.3 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.49 dB, S21=-0.260 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-20.96 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -5.06 dB, S21=-2.226 dB, FCC=+ 4.9 dB | ±2% C0G2 MC WC: S11= -4.85 dB, FCC=+ 2.0 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=8.2pF+200pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=62pF+910pF, C3=51pF+2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.35 dB, S21=-0.232 dB, FCC=+ 6.8 dB | ±2% C0G2 MC WC: S11=-21.34 dB, FCC=+ 6.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -4.92 dB, S21=-2.344 dB, FCC=+ 0.5 dB | ±2% C0G2 MC WC: S11= -4.72 dB, FCC=+-1.3 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=1.6nF+trim(18pF), Lm=150nH, C1=4.7pF, L2=150nH, C3=4.7pF, L4=150nH, C5=1.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.37 dB, S21=-0.410 dB, FCC=+-4.0 dB | ±2% C0G2 MC WC: S11=-15.30 dB, FCC=+-4.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.16 dB, S21=-0.332 dB, FCC=+-10.8 dB | ±2% C0G2 MC WC: S11=-22.64 dB, FCC=+-11.3 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
+        40m BOM : Cm=750pF+910pF+trim(18pF), Lm=150nH, C1=47pF, L2=150nH, C3=4.7pF, L4=150nH, C5=4.7pF+1.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.70 dB, S21=-0.359 dB, FCC=+-3.3 dB | ±2% C0G2 MC WC: S11=-16.39 dB, FCC=+-4.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.44 dB, S21=-0.335 dB, FCC=+-10.8 dB | ±2% C0G2 MC WC: S11=-23.06 dB, FCC=+-11.3 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
+        40m BOM : Cm=2.7nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=1.6nF, L4=330nH, C5=110pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.02 dB, S21=-0.390 dB, FCC=+ 1.6 dB | ±2% C0G2 MC WC: S11=-19.96 dB, FCC=+ 0.5 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.31 dB, S21=-0.459 dB, FCC=+-7.7 dB | ±2% C0G2 MC WC: S11=-17.56 dB, FCC=+-8.2 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
+        40m BOM : Cm=680pF+2.2nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=56pF+1.6nF, L4=330nH, C5=36pF+36pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.12 dB, S21=-0.387 dB, FCC=+ 0.4 dB | ±2% C0G2 MC WC: S11=-19.79 dB, FCC=+-0.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-23.92 dB, S21=-0.483 dB, FCC=+-6.2 dB | ±2% C0G2 MC WC: S11=-17.59 dB, FCC=+-6.8 dB
+    
+    ======================================================================================
+    2. TX MATCH+LPF [OPT_C: MILP Optimierung nur C frei auf 40m (L fest)] — Conservative (2.8 nH) (7.96Ω -> 50Ω)
+    ======================================================================================
+    
+      JA2GQP_1R_1C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=240pF, C3=470pF, L2=120nH, C4=110pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1.1nF, C3=4.3nF, L2=120nH, C4=510pF, C5=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-21.72 dB, S21=-0.270 dB, FCC=+ 2.8 dB | ±2% C0G2 MC WC: S11=-18.24 dB, FCC=+-3.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -1.44 dB, S21=-7.084 dB, FCC=+19.9 dB | ±2% C0G2 MC WC: S11= -1.37 dB, FCC=+16.1 dB
+    
+      JA2GQP_1R_2C         | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=91pF+330pF, L2=120nH, C4=47pF+62pF, C5=75pF+160pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+1.1nF, C3=910pF+1nF, L2=120nH, C4=180pF+270pF, C5=4.3nF+4.3nF
+        20m (14.175 MHz, Q=60) Nom: S11=-28.55 dB, S21=-0.228 dB, FCC=+10.2 dB | ±2% C0G2 MC WC: S11=-22.70 dB, FCC=+ 1.1 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -0.51 dB, S21=-14.609 dB, FCC=+19.2 dB | ±2% C0G2 MC WC: S11= -0.49 dB, FCC=+16.9 dB
+    
+      JA2GQP_MR_1C         | Reels: 2 ($6.00)
+        20m BOM : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=1nF, C3=820pF, L2=330nH, C4=160pF, C5=820pF
+        20m (14.175 MHz, Q=60) Nom: S11=-32.72 dB, S21=-0.313 dB, FCC=+25.5 dB | ±2% C0G2 MC WC: S11=-22.82 dB, FCC=+19.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-34.41 dB, S21=-0.283 dB, FCC=+10.7 dB | ±2% C0G2 MC WC: S11=-24.85 dB, FCC=+ 2.8 dB
+    
+      JA2GQP_MR_2C         | Reels: 2 ($6.00)
+        20m BOM : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
+        40m BOM : C1=4.7pF+trim(18pF), L1=120nH, C2=18pF+1nF, C3=43pF+820pF, L2=330nH, C4=43pF+120pF, C5=47pF+750pF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.34 dB, S21=-0.340 dB, FCC=+35.6 dB | ±2% C0G2 MC WC: S11=-20.86 dB, FCC=+26.8 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-39.35 dB, S21=-0.279 dB, FCC=+13.5 dB | ±2% C0G2 MC WC: S11=-26.51 dB, FCC=+ 6.3 dB
+    
+      4Element_1R_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -5.00 dB, S21=-2.264 dB, FCC=+ 3.7 dB | ±2% C0G2 MC WC: S11= -4.79 dB, FCC=+ 1.2 dB
+    
+      4Element_1R_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=47pF+910pF, C3=750pF+1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±2% C0G2 MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -4.86 dB, S21=-2.382 dB, FCC=+ 0.6 dB | ±2% C0G2 MC WC: S11= -4.66 dB, FCC=+-1.2 dB
+    
+      4Element_MR_1C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=910pF, C3=2.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-24.50 dB, S21=-0.273 dB, FCC=+ 7.9 dB | ±2% C0G2 MC WC: S11=-19.46 dB, FCC=+ 7.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -5.00 dB, S21=-2.264 dB, FCC=+ 3.7 dB | ±2% C0G2 MC WC: S11= -4.79 dB, FCC=+ 1.2 dB
+    
+      4Element_MR_2C       | Reels: 1 ($3.00)
+        20m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
+        40m BOM : C1=4.7pF+trim(18pF), L2=150nH, C2=47pF+910pF, C3=750pF+1.5nF
+        20m (14.175 MHz, Q=60) Nom: S11=-29.39 dB, S21=-0.232 dB, FCC=+ 7.2 dB | ±2% C0G2 MC WC: S11=-21.71 dB, FCC=+ 6.7 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11= -4.86 dB, S21=-2.382 dB, FCC=+ 0.6 dB | ±2% C0G2 MC WC: S11= -4.66 dB, FCC=+-1.2 dB
+    
+      LMatch_WB2CBA_1R_1C  | Reels: 1 ($3.00)
+        20m BOM : Cm=1.1nF+trim(18pF), Lm=150nH, C1=1.1nF, L2=150nH, C3=4.7pF, L4=150nH, C5=240pF
+        40m BOM : Cm=1.6nF+trim(18pF), Lm=150nH, C1=4.7pF, L2=150nH, C3=4.7pF, L4=150nH, C5=1.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-17.36 dB, S21=-0.436 dB, FCC=+-2.0 dB | ±2% C0G2 MC WC: S11=-14.49 dB, FCC=+-2.9 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-25.94 dB, S21=-0.336 dB, FCC=+-10.4 dB | ±2% C0G2 MC WC: S11=-22.09 dB, FCC=+-10.9 dB
+    
+      LMatch_WB2CBA_1R_2C  | Reels: 1 ($3.00)
+        20m BOM : Cm=6.2pF+1.3nF+trim(18pF), Lm=150nH, C1=82pF+910pF, L2=150nH, C3=4.7pF, L4=150nH, C5=24pF+240pF
+        40m BOM : Cm=750pF+910pF+trim(18pF), Lm=150nH, C1=47pF, L2=150nH, C3=4.7pF, L4=150nH, C5=4.7pF+1.2nF
+        20m (14.175 MHz, Q=60) Nom: S11=-18.16 dB, S21=-0.373 dB, FCC=+-1.1 dB | ±2% C0G2 MC WC: S11=-15.91 dB, FCC=+-2.0 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-26.28 dB, S21=-0.338 dB, FCC=+-10.4 dB | ±2% C0G2 MC WC: S11=-22.50 dB, FCC=+-10.9 dB
+    
+      LMatch_WB2CBA_MR_1C  | Reels: 3 ($9.00)
+        20m BOM : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
+        40m BOM : Cm=2.7nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=1.6nF, L4=330nH, C5=110pF
+        20m (14.175 MHz, Q=60) Nom: S11=-27.01 dB, S21=-0.403 dB, FCC=+ 4.5 dB | ±2% C0G2 MC WC: S11=-19.08 dB, FCC=+ 3.4 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-24.65 dB, S21=-0.460 dB, FCC=+-7.0 dB | ±2% C0G2 MC WC: S11=-18.16 dB, FCC=+-7.6 dB
+    
+      LMatch_WB2CBA_MR_2C  | Reels: 3 ($9.00)
+        20m BOM : Cm=75pF+820pF+trim(18pF), Lm=100nH, C1=360pF+1.1nF, L2=270nH, C3=15pF+510pF, L4=330nH, C5=51pF
+        40m BOM : Cm=680pF+2.2nF+trim(18pF), Lm=100nH, C1=4.7pF, L2=270nH, C3=56pF+1.6nF, L4=330nH, C5=36pF+36pF
+        20m (14.175 MHz, Q=60) Nom: S11=-26.51 dB, S21=-0.394 dB, FCC=+ 3.3 dB | ±2% C0G2 MC WC: S11=-20.01 dB, FCC=+ 2.2 dB
+        40m ( 7.10 MHz, Q=45) Nom: S11=-25.56 dB, S21=-0.484 dB, FCC=+-5.5 dB | ±2% C0G2 MC WC: S11=-18.28 dB, FCC=+-6.1 dB
+    
+    --- 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
+
+
+
+    
+![png](Unified_files/Unified_0_19.png)
+    
+
+
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 20m Base Build (14.175 MHz, Q=60, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
+    
+    --- 40m Converted [L fest, 4x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω) — 3-Corner Parasitic Sweep (C:C0G2 ±2%, L:C0G2 ±2%) ---
+
+
+
+    
+![png](Unified_files/Unified_0_21.png)
+    
+
+
+    Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 40m Converted [L fest, 4x C] (7.10 MHz, Q=45, 7.96Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
+    
     
     ======================================================================================
     3. RX AUDIO CHAIN (R_rf=7.96Ω, R_audio=51.85Ω + TAYLOE 2x)
@@ -4085,14 +4860,18 @@ if __name__ == "__main__":
     4 sigma      99.99683%       -66.42 dB      -0.10 dB      FAIL
     Maximum     100.00000%       -66.41 dB      -0.11 dB      FAIL
     --------------------------------------------------------------------
+    
+    --- Original design — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
 
 
 
     
-![png](Unified_files/Unified_0_17.png)
+![png](Unified_files/Unified_0_23.png)
     
 
 
+    Figure Caption: Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for Original design: full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom).
+    
     
     Original, C0G1 — Component Table (Identical on 20m & 40m)
       ----------------------------------------------------------------------------------------------------
@@ -4128,14 +4907,18 @@ if __name__ == "__main__":
     4 sigma      99.99683%       -67.14 dB      +0.62 dB      PASS
     Maximum     100.00000%       -67.14 dB      +0.62 dB      PASS
     --------------------------------------------------------------------
+    
+    --- Original, C0G1 — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
 
 
 
     
-![png](Unified_files/Unified_0_19.png)
+![png](Unified_files/Unified_0_25.png)
     
 
 
+    Figure Caption: Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for Original, C0G1: full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom).
+    
     
     Opt. single (C0G) — Component Table (Identical on 20m & 40m)
       ----------------------------------------------------------------------------------------------------
@@ -4171,14 +4954,18 @@ if __name__ == "__main__":
     4 sigma      99.99683%       -68.67 dB      +2.15 dB      PASS
     Maximum     100.00000%       -68.65 dB      +2.13 dB      PASS
     --------------------------------------------------------------------
+    
+    --- Opt. single (C0G) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
 
 
 
     
-![png](Unified_files/Unified_0_21.png)
+![png](Unified_files/Unified_0_27.png)
     
 
 
+    Figure Caption: Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for Opt. single (C0G): full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom).
+    
     
     Opt. parallel (C0G) — Component Table (Identical on 20m & 40m)
       ----------------------------------------------------------------------------------------------------
@@ -4214,14 +5001,18 @@ if __name__ == "__main__":
     4 sigma      99.99683%       -68.68 dB      +2.16 dB      PASS
     Maximum     100.00000%       -68.67 dB      +2.15 dB      PASS
     --------------------------------------------------------------------
+    
+    --- Opt. parallel (C0G) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
 
 
 
     
-![png](Unified_files/Unified_0_23.png)
+![png](Unified_files/Unified_0_29.png)
     
 
 
+    Figure Caption: Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for Opt. parallel (C0G): full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom).
+    
     
     Opt. single (any) — Component Table (Identical on 20m & 40m)
       ----------------------------------------------------------------------------------------------------
@@ -4257,14 +5048,18 @@ if __name__ == "__main__":
     4 sigma      99.99683%       -68.22 dB      +1.70 dB      PASS
     Maximum     100.00000%       -68.22 dB      +1.70 dB      PASS
     --------------------------------------------------------------------
+    
+    --- Opt. single (any) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
 
 
 
     
-![png](Unified_files/Unified_0_25.png)
+![png](Unified_files/Unified_0_31.png)
     
 
 
+    Figure Caption: Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for Opt. single (any): full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom).
+    
     
     Opt. parallel (any) — Component Table (Identical on 20m & 40m)
       ----------------------------------------------------------------------------------------------------
@@ -4300,33 +5095,8 @@ if __name__ == "__main__":
     4 sigma      99.99683%       -67.32 dB      +0.80 dB      PASS
     Maximum     100.00000%       -67.32 dB      +0.80 dB      PASS
     --------------------------------------------------------------------
-
-
-
     
-![png](Unified_files/Unified_0_27.png)
-    
-
-
-      Opt. single (C0G): 13 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
-
-
-
-    
-![png](Unified_files/Unified_0_29.png)
-    
-
-
-      Opt. parallel (C0G): 11 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
-
-
-
-    
-![png](Unified_files/Unified_0_31.png)
-    
-
-
-      Opt. single (any): 13 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+    --- Opt. parallel (any) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
 
 
 
@@ -4335,7 +5105,11 @@ if __name__ == "__main__":
     
 
 
-      Opt. parallel (any): 14 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+    Figure Caption: Complete RX audio chain Monte Carlo tolerance envelope (90% and 95% intervals, median, p99, and nominal) for Opt. parallel (any): full Nyquist/alias spectrum (top) and SSB passband + AC-coupling HPF detail (bottom).
+    
+      Opt. single (C0G): 13 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+    
+    --- Bandwidth vs Alias Rejection (Feasible E96 RA Values) — Opt. single (C0G) ---
 
 
 
@@ -4344,12 +5118,59 @@ if __name__ == "__main__":
     
 
 
+    Figure Caption: Feasible E96 Sallen-Key resistor (RA) sweep for Opt. single (C0G), trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection.
+    
+      Opt. parallel (C0G): 11 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+    
+    --- Bandwidth vs Alias Rejection (Feasible E96 RA Values) — Opt. parallel (C0G) ---
+
+
 
     
-![png](Unified_files/Unified_0_36.png)
+![png](Unified_files/Unified_0_37.png)
     
 
 
+    Figure Caption: Feasible E96 Sallen-Key resistor (RA) sweep for Opt. parallel (C0G), trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection.
+    
+      Opt. single (any): 13 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+    
+    --- Bandwidth vs Alias Rejection (Feasible E96 RA Values) — Opt. single (any) ---
+
+
+
+    
+![png](Unified_files/Unified_0_39.png)
+    
+
+
+    Figure Caption: Feasible E96 Sallen-Key resistor (RA) sweep for Opt. single (any), trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection.
+    
+      Opt. parallel (any): 14 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+    
+    --- Bandwidth vs Alias Rejection (Feasible E96 RA Values) — Opt. parallel (any) ---
+
+
+
+    
+![png](Unified_files/Unified_0_41.png)
+    
+
+
+    Figure Caption: Feasible E96 Sallen-Key resistor (RA) sweep for Opt. parallel (any), trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection.
+    
+    
+    --- Analog Filter Responses, 0–24 kHz | Passband Detail ---
+
+
+
+    
+![png](Unified_files/Unified_0_43.png)
+    
+
+
+    Figure Caption: Nominal normalized frequency response comparing active Arch-A Sallen-Key designs against passive RC2 candidates over 0–24 kHz (top) and the 0–6 kHz SSB voice passband (bottom).
+    
     
     ======================================================================================
     3B. FINAL COMPARISON — ARCH A DESIGNS & PASSIVE RC2
@@ -4409,83 +5230,235 @@ if __name__ == "__main__":
     
     [STAGE 2: TX IMPEDANCE MATCH + HARMONIC LPF — ALL FEASIBLE DESIGNS]
     
-      * DBL_LC_JA2GQP_MR_1C        [2 Reel(s), $6.00 setup] | FCC Margin 20m: +28.5dB (par) / +18.2dB (ideal) | 40m: +22.9dB (par) / +18.5dB (ideal)
-        20m JLCPCB Base : C1=220pF+trim(18pF), L1=68nH, C2=430pF, C3=1nF, L2=270nH, C4=47pF, C5=390pF
-        40m Target Build: C1=220pF+trim(18pF) || +220pF, L1=68nH+68nH, C2=430pF || +430pF, C3=1nF || +1nF, L2=270nH+270nH, C4=47pF || +47pF, C5=390pF || +390pF
+      * DBL_LC_ideal_JA2GQP_1R_2C  [1 Reel(s), $3.00 setup] | FCC Margin 20m: +10.0dB (par) / +10.0dB (ideal) | 40m: +7.9dB (par) / +7.9dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=36pF+390pF, L2=120nH, C4=6.8pF+110pF, C5=33pF+200pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=43pF+220pF || +43pF+220pF, C3=36pF+390pF || +36pF+390pF, L2=120nH+120nH, C4=6.8pF+110pF || +6.8pF+110pF, C5=33pF+200pF || +33pF+200pF
     
-      * DBL_LC_JA2GQP_MR_2C        [2 Reel(s), $6.00 setup] | FCC Margin 20m: +34.0dB (par) / +22.0dB (ideal) | 40m: +27.7dB (par) / +22.3dB (ideal)
-        20m JLCPCB Base : C1=39pF+160pF+trim(18pF), L1=68nH, C2=220pF+220pF, C3=56pF+1nF, L2=270nH, C4=22pF+24pF, C5=82pF+330pF
-        40m Target Build: C1=39pF+160pF+trim(18pF) || +39pF+160pF, L1=68nH+68nH, C2=220pF+220pF || +220pF+220pF, C3=56pF+1nF || +56pF+1nF, L2=270nH+270nH, C4=22pF+24pF || +22pF+24pF, C5=82pF+330pF || +82pF+330pF
+      * DBL_LC_ideal_JA2GQP_MR_1C  [2 Reel(s), $6.00 setup] | FCC Margin 20m: +34.3dB (par) / +34.3dB (ideal) | 40m: +32.2dB (par) / +32.2dB (ideal)
+        20m JLCPCB Base : C1=360pF+trim(18pF), L1=82nH, C2=390pF, C3=1.2nF, L2=270nH, C4=51pF, C5=430pF
+        40m Target Build: C1=360pF+trim(18pF) || +360pF, L1=82nH+82nH, C2=390pF || +390pF, C3=1.2nF || +1.2nF, L2=270nH+270nH, C4=51pF || +51pF, C5=430pF || +430pF
     
-      * DBL_LC_4Element_1R_1C      [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +7.8dB (par) / +7.8dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+      * DBL_LC_ideal_JA2GQP_MR_2C  [2 Reel(s), $6.00 setup] | FCC Margin 20m: +37.1dB (par) / +37.1dB (ideal) | 40m: +34.7dB (par) / +34.7dB (ideal)
+        20m JLCPCB Base : C1=150pF+200pF+trim(18pF), L1=82nH, C2=24pF+360pF, C3=6.8pF+1.2nF, L2=270nH, C4=22pF+30pF, C5=56pF+390pF
+        40m Target Build: C1=150pF+200pF+trim(18pF) || +150pF+200pF, L1=82nH+82nH, C2=24pF+360pF || +24pF+360pF, C3=6.8pF+1.2nF || +6.8pF+1.2nF, L2=270nH+270nH, C4=22pF+30pF || +22pF+30pF, C5=56pF+390pF || +56pF+390pF
     
-      * DBL_LC_4Element_1R_2C      [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.3dB (par) / +7.3dB (ideal) | 40m: +7.2dB (par) / +7.2dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
-        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
+      * DBL_LC_ideal_4Element_1R_1C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +6.0dB (par) / +6.0dB (ideal) | 40m: +6.0dB (par) / +6.0dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=220pF || +220pF, C3=510pF || +510pF
     
-      * DBL_LC_4Element_MR_1C      [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +7.8dB (par) / +7.8dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
-        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+      * DBL_LC_ideal_4Element_1R_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +6.7dB (par) / +6.7dB (ideal) | 40m: +6.7dB (par) / +6.7dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=91pF+430pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=100pF+110pF || +100pF+110pF, C3=91pF+430pF || +91pF+430pF
     
-      * DBL_LC_4Element_MR_2C      [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.3dB (par) / +7.3dB (ideal) | 40m: +7.2dB (par) / +7.2dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
-        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
+      * DBL_LC_ideal_4Element_MR_1C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +6.0dB (par) / +6.0dB (ideal) | 40m: +6.0dB (par) / +6.0dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=220pF || +220pF, C3=510pF || +510pF
     
-      * DBL_LC_LMatch_WB2CBA_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +9.2dB (par) / +5.2dB (ideal) | 40m: +7.3dB (par) / +5.3dB (ideal)
+      * DBL_LC_ideal_4Element_MR_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +6.7dB (par) / +6.7dB (ideal) | 40m: +6.7dB (par) / +6.7dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=91pF+430pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=100pF+110pF || +100pF+110pF, C3=91pF+430pF || +91pF+430pF
+    
+      * DBL_LC_ideal_LMatch_WB2CBA_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +5.2dB (par) / +5.2dB (ideal) | 40m: +5.3dB (par) / +5.3dB (ideal)
         20m JLCPCB Base : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
         40m Target Build: Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
     
-      * DBL_LC_LMatch_WB2CBA_MR_2C [3 Reel(s), $9.00 setup] | FCC Margin 20m: +7.0dB (par) / +3.2dB (ideal) | 40m: +5.1dB (par) / +3.3dB (ideal)
+      * DBL_LC_ideal_LMatch_WB2CBA_MR_2C [3 Reel(s), $9.00 setup] | FCC Margin 20m: +3.2dB (par) / +3.2dB (ideal) | 40m: +3.3dB (par) / +3.3dB (ideal)
         20m JLCPCB Base : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
         40m Target Build: Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
     
-      * DBL_C_JA2GQP_MR_1C         [2 Reel(s), $6.00 setup] | FCC Margin 20m: +41.5dB (par) / +30.2dB (ideal) | 40m: +41.2dB (par) / +37.1dB (ideal)
+      * DBL_LC_tight_4l_JA2GQP_1R_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +10.2dB (par) / +8.7dB (ideal) | 40m: +8.1dB (par) / +7.6dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=36pF+390pF, L2=120nH, C4=47pF+68pF, C5=33pF+200pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L1=120nH+120nH, C2=130pF+130pF || +130pF+130pF, C3=36pF+390pF || +36pF+390pF, L2=120nH+120nH, C4=47pF+68pF || +47pF+68pF, C5=33pF+200pF || +33pF+200pF
+    
+      * DBL_LC_tight_4l_JA2GQP_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +27.1dB (par) / +24.4dB (ideal) | 40m: +26.0dB (par) / +24.8dB (ideal)
+        20m JLCPCB Base : C1=56pF+trim(18pF), L1=100nH, C2=300pF, C3=910pF, L2=330nH, C4=43pF, C5=300pF
+        40m Target Build: C1=56pF+trim(18pF) || +56pF, L1=100nH+100nH, C2=300pF || +300pF, C3=910pF || +910pF, L2=330nH+330nH, C4=43pF || +43pF, C5=300pF || +300pF
+    
+      * DBL_LC_tight_4l_JA2GQP_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +34.6dB (par) / +32.1dB (ideal) | 40m: +32.0dB (par) / +31.1dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L1=100nH, C2=91pF+220pF, C3=180pF+750pF, L2=330nH, C4=5.6pF+36pF, C5=91pF+220pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L1=100nH+100nH, C2=91pF+220pF || +91pF+220pF, C3=180pF+750pF || +180pF+750pF, L2=330nH+330nH, C4=5.6pF+36pF || +5.6pF+36pF, C5=91pF+220pF || +91pF+220pF
+    
+      * DBL_LC_tight_4l_4Element_1R_1C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +7.8dB (par) / +7.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+    
+      * DBL_LC_tight_4l_4Element_1R_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +6.9dB (par) / +6.9dB (ideal) | 40m: +6.9dB (par) / +6.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=7.5pF+200pF, C3=91pF+430pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=7.5pF+200pF || +7.5pF+200pF, C3=91pF+430pF || +91pF+430pF
+    
+      * DBL_LC_tight_4l_4Element_MR_1C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +7.8dB (par) / +7.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+    
+      * DBL_LC_tight_4l_4Element_MR_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +6.9dB (par) / +6.9dB (ideal) | 40m: +6.9dB (par) / +6.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=7.5pF+200pF, C3=91pF+430pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=7.5pF+200pF || +7.5pF+200pF, C3=91pF+430pF || +91pF+430pF
+    
+      * DBL_LC_tight_4l_LMatch_WB2CBA_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.3dB (par) / +5.2dB (ideal) | 40m: +5.9dB (par) / +5.3dB (ideal)
+        20m JLCPCB Base : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
+        40m Target Build: Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
+    
+      * DBL_LC_tight_4l_LMatch_WB2CBA_MR_2C [3 Reel(s), $9.00 setup] | FCC Margin 20m: +4.3dB (par) / +3.2dB (ideal) | 40m: +3.8dB (par) / +3.3dB (ideal)
+        20m JLCPCB Base : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
+        40m Target Build: Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
+    
+      * DBL_LC_conservative_JA2GQP_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +28.5dB (par) / +18.2dB (ideal) | 40m: +22.9dB (par) / +18.5dB (ideal)
+        20m JLCPCB Base : C1=220pF+trim(18pF), L1=68nH, C2=430pF, C3=1nF, L2=270nH, C4=47pF, C5=390pF
+        40m Target Build: C1=220pF+trim(18pF) || +220pF, L1=68nH+68nH, C2=430pF || +430pF, C3=1nF || +1nF, L2=270nH+270nH, C4=47pF || +47pF, C5=390pF || +390pF
+    
+      * DBL_LC_conservative_JA2GQP_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +34.0dB (par) / +22.0dB (ideal) | 40m: +27.7dB (par) / +22.3dB (ideal)
+        20m JLCPCB Base : C1=39pF+160pF+trim(18pF), L1=68nH, C2=220pF+220pF, C3=56pF+1nF, L2=270nH, C4=22pF+24pF, C5=82pF+330pF
+        40m Target Build: C1=39pF+160pF+trim(18pF) || +39pF+160pF, L1=68nH+68nH, C2=220pF+220pF || +220pF+220pF, C3=56pF+1nF || +56pF+1nF, L2=270nH+270nH, C4=22pF+24pF || +22pF+24pF, C5=82pF+330pF || +82pF+330pF
+    
+      * DBL_LC_conservative_4Element_1R_1C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +7.8dB (par) / +7.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+    
+      * DBL_LC_conservative_4Element_1R_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.3dB (par) / +7.3dB (ideal) | 40m: +7.2dB (par) / +7.2dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
+    
+      * DBL_LC_conservative_4Element_MR_1C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +7.8dB (par) / +7.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=200pF || +200pF, C3=560pF || +560pF
+    
+      * DBL_LC_conservative_4Element_MR_2C [1 Reel(s), $3.00 setup] | FCC Margin 20m: +7.3dB (par) / +7.3dB (ideal) | 40m: +7.2dB (par) / +7.2dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=91pF+430pF
+        40m Target Build: C1=4.7pF+trim(18pF) || +4.7pF, L2=150nH+150nH, C2=91pF+110pF || +91pF+110pF, C3=91pF+430pF || +91pF+430pF
+    
+      * DBL_LC_conservative_LMatch_WB2CBA_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +9.2dB (par) / +5.2dB (ideal) | 40m: +7.3dB (par) / +5.3dB (ideal)
+        20m JLCPCB Base : Cm=910pF+trim(18pF), Lm=120nH, C1=1.5nF, L2=330nH, C3=510pF, L4=330nH, C5=27pF
+        40m Target Build: Cm=910pF+trim(18pF) || +910pF, Lm=120nH+120nH, C1=1.5nF || +1.5nF, L2=330nH+330nH, C3=510pF || +510pF, L4=330nH+330nH, C5=27pF || +27pF
+    
+      * DBL_LC_conservative_LMatch_WB2CBA_MR_2C [3 Reel(s), $9.00 setup] | FCC Margin 20m: +7.0dB (par) / +3.2dB (ideal) | 40m: +5.1dB (par) / +3.3dB (ideal)
+        20m JLCPCB Base : Cm=180pF+750pF+trim(18pF), Lm=120nH, C1=510pF+910pF, L2=330nH, C3=68pF+430pF, L4=270nH, C5=36pF
+        40m Target Build: Cm=180pF+750pF+trim(18pF) || +180pF+750pF, Lm=120nH+120nH, C1=510pF+910pF || +510pF+910pF, L2=330nH+330nH, C3=68pF+430pF || +68pF+430pF, L4=270nH+270nH, C5=36pF || +36pF
+    
+      * DBL_C_ideal_JA2GQP_MR_1C   [2 Reel(s), $6.00 setup] | FCC Margin 20m: +31.9dB (par) / +31.9dB (ideal) | 40m: +30.9dB (par) / +30.9dB (ideal)
+        20m JLCPCB Base : C1=510pF+trim(18pF), L1=150nH, C2=220pF, C3=910pF, L2=390nH, C4=36pF, C5=300pF
+        40m Target Build: C1=510pF+trim(18pF) || +1.5nF, L1=150nH, C2=220pF || +680pF, C3=910pF || +2.7nF, L2=390nH, C4=36pF || +110pF, C5=300pF || +910pF
+    
+      * DBL_C_ideal_JA2GQP_MR_2C   [2 Reel(s), $6.00 setup] | FCC Margin 20m: +40.5dB (par) / +40.5dB (ideal) | 40m: +40.0dB (par) / +40.0dB (ideal)
+        20m JLCPCB Base : C1=62pF+470pF+trim(18pF), L1=150nH, C2=100pF+110pF, C3=75pF+820pF, L2=390nH, C4=36pF, C5=68pF+220pF
+        40m Target Build: C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=100pF+110pF || +620pF, C3=75pF+820pF || +2.7nF, L2=390nH, C4=36pF || +110pF, C5=68pF+220pF || +820pF
+    
+      * DBL_C_tight_4l_JA2GQP_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +33.5dB (par) / +31.1dB (ideal) | 40m: +39.6dB (par) / +37.7dB (ideal)
+        20m JLCPCB Base : C1=430pF+trim(18pF), L1=150nH, C2=200pF, C3=910pF, L2=390nH, C4=36pF, C5=300pF
+        40m Target Build: C1=430pF+trim(18pF) || +1.3nF, L1=150nH, C2=200pF || +620pF, C3=910pF || +2.7nF, L2=390nH, C4=36pF || +110pF, C5=300pF || +910pF
+    
+      * DBL_C_tight_4l_JA2GQP_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +40.9dB (par) / +39.3dB (ideal) | 40m: +40.3dB (par) / +39.0dB (ideal)
+        20m JLCPCB Base : C1=62pF+470pF+trim(18pF), L1=150nH, C2=8.2pF+200pF, C3=75pF+820pF, L2=390nH, C4=15pF+20pF, C5=68pF+220pF
+        40m Target Build: C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=8.2pF+200pF || +620pF, C3=75pF+820pF || +2.7nF, L2=390nH, C4=15pF+20pF || +100pF, C5=68pF+220pF || +820pF
+    
+      * DBL_C_conservative_JA2GQP_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +41.5dB (par) / +30.2dB (ideal) | 40m: +41.2dB (par) / +37.1dB (ideal)
         20m JLCPCB Base : C1=510pF+trim(18pF), L1=150nH, C2=200pF, C3=910pF, L2=390nH, C4=30pF, C5=300pF
         40m Target Build: C1=510pF+trim(18pF) || +1.5nF, L1=150nH, C2=200pF || +620pF, C3=910pF || +2.7nF, L2=390nH, C4=30pF || +91pF, C5=300pF || +910pF
     
-      * DBL_C_JA2GQP_MR_2C         [2 Reel(s), $6.00 setup] | FCC Margin 20m: +43.5dB (par) / +32.4dB (ideal) | 40m: +42.5dB (par) / +38.7dB (ideal)
+      * DBL_C_conservative_JA2GQP_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +43.5dB (par) / +32.4dB (ideal) | 40m: +42.5dB (par) / +38.7dB (ideal)
         20m JLCPCB Base : C1=62pF+470pF+trim(18pF), L1=150nH, C2=91pF+110pF, C3=75pF+820pF, L2=470nH, C4=8.2pF+16pF, C5=68pF+220pF
         40m Target Build: C1=62pF+470pF+trim(18pF) || +1.6nF, L1=150nH, C2=91pF+110pF || +620pF, C3=75pF+820pF || +2.7nF, L2=470nH, C4=8.2pF+16pF || +75pF, C5=68pF+220pF || +820pF
     
-      * OPT_LC_JA2GQP_1R_2C        [2 Reel(s), $6.00 setup] | FCC Margin 20m: +10.2dB (par) / +0.4dB (ideal) | 40m: +6.5dB (par) / +3.9dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=91pF+330pF, L2=120nH, C4=47pF+62pF, C5=75pF+160pF
-        40m Target Build: C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=36pF+820pF, L2=220nH, C4=5.6pF+240pF, C5=470pF
+      * OPT_LC_ideal_JA2GQP_MR_1C  [4 Reel(s), $12.00 setup] | FCC Margin 20m: +28.8dB (par) / +28.8dB (ideal) | 40m: +30.8dB (par) / +30.8dB (ideal)
+        20m JLCPCB Base : C1=51pF+trim(18pF), L1=120nH, C2=270pF, C3=820pF, L2=390nH, C4=36pF, C5=240pF
+        40m Target Build: C1=5.1pF+trim(18pF), L1=220nH, C2=560pF, C3=1.8nF, L2=820nH, C4=68pF, C5=510pF
     
-      * OPT_LC_JA2GQP_MR_1C        [4 Reel(s), $12.00 setup] | FCC Margin 20m: +25.5dB (par) / +18.2dB (ideal) | 40m: +29.5dB (par) / +26.3dB (ideal)
-        20m JLCPCB Base : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
-        40m Target Build: C1=180pF+trim(18pF), L1=220nH, C2=560pF, C3=1.6nF, L2=680nH, C4=75pF, C5=470pF
+      * OPT_LC_ideal_JA2GQP_MR_2C  [4 Reel(s), $12.00 setup] | FCC Margin 20m: +34.1dB (par) / +34.1dB (ideal) | 40m: +32.5dB (par) / +32.5dB (ideal)
+        20m JLCPCB Base : C1=22pF+30pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=300pF+510pF, L2=390nH, C4=36pF, C5=18pF+220pF
+        40m Target Build: C1=5.1pF+trim(18pF), L1=220nH, C2=11pF+560pF, C3=200pF+1.5nF, L2=820nH, C4=68pF, C5=510pF
     
-      * OPT_LC_JA2GQP_MR_2C        [4 Reel(s), $12.00 setup] | FCC Margin 20m: +35.6dB (par) / +24.8dB (ideal) | 40m: +29.2dB (par) / +26.0dB (ideal)
-        20m JLCPCB Base : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
-        40m Target Build: C1=6.2pF+180pF+trim(18pF), L1=220nH, C2=560pF, C3=82pF+1.5nF, L2=680nH, C4=8.2pF+68pF, C5=91pF+360pF
+      * OPT_LC_ideal_4Element_1R_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.0dB (par) / +6.0dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m Target Build: C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
     
-      * OPT_LC_4Element_1R_1C      [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
+      * OPT_LC_ideal_4Element_1R_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.7dB (par) / +6.7dB (ideal) | 40m: +7.4dB (par) / +7.4dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=7.5pF+510pF
+        40m Target Build: C1=4.7pF+trim(18pF), L2=330nH, C2=51pF+330pF, C3=430pF+620pF
+    
+      * OPT_LC_ideal_4Element_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.0dB (par) / +6.0dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=220pF, C3=510pF
+        40m Target Build: C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+    
+      * OPT_LC_ideal_4Element_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.7dB (par) / +6.7dB (ideal) | 40m: +7.4dB (par) / +7.4dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=100pF+110pF, C3=7.5pF+510pF
+        40m Target Build: C1=4.7pF+trim(18pF), L2=330nH, C2=51pF+330pF, C3=430pF+620pF
+    
+      * OPT_LC_tight_4l_JA2GQP_MR_1C [4 Reel(s), $12.00 setup] | FCC Margin 20m: +16.8dB (par) / +15.2dB (ideal) | 40m: +24.0dB (par) / +22.6dB (ideal)
+        20m JLCPCB Base : C1=390pF+trim(18pF), L1=120nH, C2=240pF, C3=750pF, L2=270nH, C4=51pF, C5=220pF
+        40m Target Build: C1=51pF+trim(18pF), L1=180nH, C2=680pF, C3=1.6nF, L2=560nH, C4=100pF, C5=510pF
+    
+      * OPT_LC_tight_4l_JA2GQP_MR_2C [4 Reel(s), $12.00 setup] | FCC Margin 20m: +34.2dB (par) / +32.5dB (ideal) | 40m: +26.2dB (par) / +25.6dB (ideal)
+        20m JLCPCB Base : C1=160pF+180pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=15pF+820pF, L2=330nH, C4=5.6pF+36pF, C5=91pF+160pF
+        40m Target Build: C1=6.8pF+43pF+trim(18pF), L1=180nH, C2=13pF+680pF, C3=18pF+1.6nF, L2=560nH, C4=7.5pF+91pF, C5=510pF
+    
+      * OPT_LC_tight_4l_4Element_1R_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
         20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
         40m Target Build: C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
     
-      * OPT_LC_4Element_1R_2C      [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.2dB (par) / +7.2dB (ideal) | 40m: +7.1dB (par) / +7.1dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
-        40m Target Build: C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
+      * OPT_LC_tight_4l_4Element_1R_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.8dB (par) / +6.8dB (ideal) | 40m: +6.8dB (par) / +6.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=8.2pF+200pF, C3=7.5pF+510pF
+        40m Target Build: C1=6.2pF+trim(18pF), L2=330nH, C2=18pF+360pF, C3=36pF+910pF
     
-      * OPT_LC_4Element_MR_1C      [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
+      * OPT_LC_tight_4l_4Element_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
         20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
         40m Target Build: C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
     
-      * OPT_LC_4Element_MR_2C      [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.2dB (par) / +7.2dB (ideal) | 40m: +7.1dB (par) / +7.1dB (ideal)
-        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
-        40m Target Build: C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
+      * OPT_LC_tight_4l_4Element_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +6.8dB (par) / +6.8dB (ideal) | 40m: +6.8dB (par) / +6.8dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=8.2pF+200pF, C3=7.5pF+510pF
+        40m Target Build: C1=6.2pF+trim(18pF), L2=330nH, C2=18pF+360pF, C3=36pF+910pF
     
-      * OPT_LC_LMatch_WB2CBA_MR_1C [6 Reel(s), $18.00 setup] | FCC Margin 20m: +4.5dB (par) / +0.3dB (ideal) | 40m: +3.6dB (par) / +1.7dB (ideal)
+      * OPT_LC_tight_4l_LMatch_WB2CBA_MR_1C [6 Reel(s), $18.00 setup] | FCC Margin 20m: +1.6dB (par) / +0.3dB (ideal) | 40m: +2.2dB (par) / +1.7dB (ideal)
         20m JLCPCB Base : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
         40m Target Build: Cm=510pF+trim(18pF), Lm=220nH, C1=2.4nF, L2=680nH, C3=1nF, L4=1uH, C5=180pF
     
-      * OPT_C_JA2GQP_MR_1C         [2 Reel(s), $6.00 setup] | FCC Margin 20m: +25.5dB (par) / +18.2dB (ideal) | 40m: +10.7dB (par) / +4.6dB (ideal)
+      * OPT_LC_conservative_JA2GQP_1R_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +10.2dB (par) / +0.4dB (ideal) | 40m: +6.5dB (par) / +3.9dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=91pF+330pF, L2=120nH, C4=47pF+62pF, C5=75pF+160pF
+        40m Target Build: C1=4.7pF+trim(18pF), L1=220nH, C2=560pF, C3=36pF+820pF, L2=220nH, C4=5.6pF+240pF, C5=470pF
+    
+      * OPT_LC_conservative_JA2GQP_MR_1C [4 Reel(s), $12.00 setup] | FCC Margin 20m: +25.5dB (par) / +18.2dB (ideal) | 40m: +29.5dB (par) / +26.3dB (ideal)
+        20m JLCPCB Base : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
+        40m Target Build: C1=180pF+trim(18pF), L1=220nH, C2=560pF, C3=1.6nF, L2=680nH, C4=75pF, C5=470pF
+    
+      * OPT_LC_conservative_JA2GQP_MR_2C [4 Reel(s), $12.00 setup] | FCC Margin 20m: +35.6dB (par) / +24.8dB (ideal) | 40m: +29.2dB (par) / +26.0dB (ideal)
+        20m JLCPCB Base : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
+        40m Target Build: C1=6.2pF+180pF+trim(18pF), L1=220nH, C2=560pF, C3=82pF+1.5nF, L2=680nH, C4=8.2pF+68pF, C5=91pF+360pF
+    
+      * OPT_LC_conservative_4Element_1R_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m Target Build: C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+    
+      * OPT_LC_conservative_4Element_1R_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.2dB (par) / +7.2dB (ideal) | 40m: +7.1dB (par) / +7.1dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
+        40m Target Build: C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
+    
+      * OPT_LC_conservative_4Element_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.9dB (par) / +7.9dB (ideal) | 40m: +6.3dB (par) / +6.3dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=200pF, C3=560pF
+        40m Target Build: C1=4.7pF+trim(18pF), L2=270nH, C2=470pF, C3=1.1nF
+    
+      * OPT_LC_conservative_4Element_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +7.2dB (par) / +7.2dB (ideal) | 40m: +7.1dB (par) / +7.1dB (ideal)
+        20m JLCPCB Base : C1=4.7pF+trim(18pF), L2=150nH, C2=91pF+110pF, C3=7.5pF+510pF
+        40m Target Build: C1=7.5pF+9.1pF+trim(18pF), L2=330nH, C2=12pF+360pF, C3=51pF+910pF
+    
+      * OPT_LC_conservative_LMatch_WB2CBA_MR_1C [6 Reel(s), $18.00 setup] | FCC Margin 20m: +4.5dB (par) / +0.3dB (ideal) | 40m: +3.6dB (par) / +1.7dB (ideal)
+        20m JLCPCB Base : Cm=910pF+trim(18pF), Lm=100nH, C1=1.5nF, L2=270nH, C3=560pF, L4=330nH, C5=56pF
+        40m Target Build: Cm=510pF+trim(18pF), Lm=220nH, C1=2.4nF, L2=680nH, C3=1nF, L4=1uH, C5=180pF
+    
+      * OPT_C_ideal_JA2GQP_MR_1C   [2 Reel(s), $6.00 setup] | FCC Margin 20m: +28.8dB (par) / +28.8dB (ideal) | 40m: +12.2dB (par) / +12.2dB (ideal)
+        20m JLCPCB Base : C1=51pF+trim(18pF), L1=120nH, C2=270pF, C3=820pF, L2=390nH, C4=36pF, C5=240pF
+        40m Target Build: C1=4.7pF+trim(18pF), L1=120nH, C2=1nF, C3=1.2nF, L2=390nH, C4=150pF, C5=750pF
+    
+      * OPT_C_ideal_JA2GQP_MR_2C   [2 Reel(s), $6.00 setup] | FCC Margin 20m: +34.1dB (par) / +34.1dB (ideal) | 40m: +18.7dB (par) / +18.7dB (ideal)
+        20m JLCPCB Base : C1=22pF+30pF+trim(18pF), L1=120nH, C2=43pF+220pF, C3=300pF+510pF, L2=390nH, C4=36pF, C5=18pF+220pF
+        40m Target Build: C1=4.7pF+trim(18pF), L1=120nH, C2=47pF+1nF, C3=1.2nF, L2=390nH, C4=68pF+75pF, C5=750pF
+    
+      * OPT_C_tight_4l_JA2GQP_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +34.2dB (par) / +32.5dB (ideal) | 40m: +13.3dB (par) / +12.2dB (ideal)
+        20m JLCPCB Base : C1=160pF+180pF+trim(18pF), L1=120nH, C2=130pF+130pF, C3=15pF+820pF, L2=330nH, C4=5.6pF+36pF, C5=91pF+160pF
+        40m Target Build: C1=4.7pF+trim(18pF), L1=120nH, C2=36pF+1nF, C3=360pF+510pF, L2=330nH, C4=68pF+100pF, C5=43pF+750pF
+    
+      * OPT_C_conservative_JA2GQP_MR_1C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +25.5dB (par) / +18.2dB (ideal) | 40m: +10.7dB (par) / +4.6dB (ideal)
         20m JLCPCB Base : C1=430pF+trim(18pF), L1=120nH, C2=240pF, C3=820pF, L2=330nH, C4=36pF, C5=240pF
         40m Target Build: C1=4.7pF+trim(18pF), L1=120nH, C2=1nF, C3=820pF, L2=330nH, C4=160pF, C5=820pF
     
-      * OPT_C_JA2GQP_MR_2C         [2 Reel(s), $6.00 setup] | FCC Margin 20m: +35.6dB (par) / +24.8dB (ideal) | 40m: +13.5dB (par) / +8.5dB (ideal)
+      * OPT_C_conservative_JA2GQP_MR_2C [2 Reel(s), $6.00 setup] | FCC Margin 20m: +35.6dB (par) / +24.8dB (ideal) | 40m: +13.5dB (par) / +8.5dB (ideal)
         20m JLCPCB Base : C1=9.1pF+430pF+trim(18pF), L1=120nH, C2=91pF+160pF, C3=360pF+510pF, L2=330nH, C4=6.8pF+30pF, C5=9.1pF+240pF
         40m Target Build: C1=4.7pF+trim(18pF), L1=120nH, C2=18pF+1nF, C3=43pF+820pF, L2=330nH, C4=43pF+120pF, C5=47pF+750pF
     

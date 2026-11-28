@@ -1,7 +1,7 @@
 ```python
-import numpy as np
-from scipy.optimize import minimize, milp, LinearConstraint, Bounds
 import matplotlib.pyplot as plt
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, milp, minimize
 
 # Standard E12 & E24 Reihen (JLCPCB Basic C0G/NP0 Kondensatoren & Wirewound Induktivitäten)
 E12 = np.array([1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2])

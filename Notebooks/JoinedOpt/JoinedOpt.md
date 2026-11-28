@@ -5,13 +5,12 @@
 # Part 2: Joint 20m / 40m TX Harmonic LPF (1-Reel, Exact 2x Component Doubling)
 # ==============================================================================
 import itertools
-import numpy as np
+
 import matplotlib.pyplot as plt
-
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, milp, minimize
 from scipy.signal import firwin, freqz
-from scipy.optimize import minimize, milp, LinearConstraint, Bounds
 from scipy.special import erfinv
-
 
 # ==============================================================================
 # 0. SHARED E-SERIES POOLS & UTILITIES

@@ -4,11 +4,11 @@
 # analysis + sequential-MILP discrete part optimization
 # ============================================================
 import itertools
-import numpy as np
-import matplotlib.pyplot as plt
 
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, differential_evolution, milp
 from scipy.signal import firwin, freqz
-from scipy.optimize import differential_evolution, milp, LinearConstraint, Bounds
 from scipy.special import erfinv
 
 # ============================================================

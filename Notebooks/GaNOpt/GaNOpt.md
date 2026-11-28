@@ -3,14 +3,15 @@
 # CONSOLIDATED EPC2037 GaN CLASS-E AMPLIFIER NOTEBOOK
 # Corrected: Raw digitized Kennlinien, no artificial calibration
 # =============================================================================
-import numpy as np
-import matplotlib.pyplot as plt
-from scipy.integrate import solve_ivp, cumulative_trapezoid
-from scipy.optimize import brentq, minimize
-from scipy.interpolate import PchipInterpolator
-import pandas as pd
-import warnings
 import time
+import warnings
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from scipy.integrate import cumulative_trapezoid, solve_ivp
+from scipy.interpolate import PchipInterpolator
+from scipy.optimize import brentq, minimize
 
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_rows", None)
