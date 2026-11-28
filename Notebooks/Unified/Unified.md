@@ -2825,7 +2825,7 @@ def plot_rx_uq(
         lw=1.2,
         label=f"Alias target ({TARGET_ALIAS:.2f} dB)",
     )
-    ax1.set(xlim=(0.01, 250.0), ylim=(-165.0, 5.0), xlabel="Frequency (kHz)")
+    ax1.set(xlim=(0.1, 250.0), ylim=(-165.0, 5.0), xlabel="Frequency (kHz)")
     ax1.legend(loc="lower left", fontsize=8.5)
     ax2.axvspan(
         0.3, SSB / 1000.0, color="green", alpha=0.12, label="SSB voice passband"
@@ -2838,8 +2838,8 @@ def plot_rx_uq(
         label=f"Max droop (-{MAX_PASS_LOSS_DB} dB)",
     )
     ax2.set_xscale("log")
-    ax2.set(xlim=(0.01, 6.0), ylim=(-10.0, 1.0), xlabel="Frequency (kHz, log)")
-    ax2.legend(loc="lower right", fontsize=8.5)
+    ax2.set(xlim=(0.1, 6.0), ylim=(-10.0, 1.0), xlabel="Frequency (kHz, log)")
+    ax2.legend(loc="lower left", fontsize=8.5)
     plt.tight_layout()
     print_title(
         f"{name} — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ"
@@ -3657,13 +3657,13 @@ if __name__ == "__main__":
     Analytical Class-E: Ropt=8.2229 Ω | Csh=250.70 pF | L1=106.40 nH | L2=276.98 nH | C2=455.15 pF
     Thermal check (Fig 8): RON_typ @ 75°C = 0.5200 Ω | Integrated Qoss(50V) = 467.72 pC
       [T1_A SLSQP] success=True | msg='Optimization terminated successfully' | x*=[227.92 114.05 284.65 470.31 223.14 444.41   7.96]
-      T1_A MILP Joint ZVS+ZDS in 187.4s | 20m: Cext=240pF+trim(18pF), L1=150nH, L2=220nH, C2=560pF, Ropt=7.96Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=220nH, +C2=510pF
+      T1_A MILP Joint ZVS+ZDS in 154.4s | 20m: Cext=240pF+trim(18pF), L1=150nH, L2=220nH, C2=560pF, Ropt=7.96Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=220nH, +C2=510pF
       [T1_B SLSQP] success=True | msg='Optimization terminated successfully' | x*=[249.58 122.06 279.89 456.5  279.18 455.58 112.63 283.73   7.44]
-      T1_B MILP Joint ZVS+ZDS in 374.4s | 20m: Cext=240pF+trim(18pF), L1=120nH, L2=330nH, C2=390pF, Ropt=7.44Ω | 40m add-on: +Cext=300pF, +L1=82nH, +L2=270nH, +C2=560pF
+      T1_B MILP Joint ZVS+ZDS in 304.6s | 20m: Cext=240pF+trim(18pF), L1=120nH, L2=330nH, C2=390pF, Ropt=7.44Ω | 40m add-on: +Cext=300pF, +L1=82nH, +L2=270nH, +C2=560pF
       [T2_A SLSQP] success=True | msg='Optimization terminated successfully' | x*=[233.36 115.96 286.59 476.83 232.66 437.05]
-      T2_A MILP Joint ZVS+ZDS in 222.6s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=330nH, +C2=360pF
+      T2_A MILP Joint ZVS+ZDS in 180.6s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=330nH, +C2=360pF
       [T2_B SLSQP] success=True | msg='Optimization terminated successfully' | x*=[232.18 119.81 290.35 462.44 227.3  456.82 109.63 280.23]
-      T2_B MILP Joint ZVS+ZDS in 269.4s | 20m: Cext=220pF+trim(18pF), L1=100nH, L2=390nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=120nH, +L2=330nH, +C2=390pF
+      T2_B MILP Joint ZVS+ZDS in 218.8s | 20m: Cext=220pF+trim(18pF), L1=100nH, L2=390nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=120nH, +L2=330nH, +C2=390pF
     
     ### CLASS-E PA FULL DIAGNOSTICS TABLE
     
