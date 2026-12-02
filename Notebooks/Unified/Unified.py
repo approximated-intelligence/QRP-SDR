@@ -1,6 +1,16 @@
+#!/usr/bin/env python
+# coding: utf-8
+
+# In[1]:
+
+
 import itertools
 import time
 import warnings
+
+
+# In[2]:
+
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -17,6 +27,10 @@ from scipy.optimize import (
 )
 from scipy.signal import firwin, freqz
 from scipy.special import erfinv
+
+
+# In[3]:
+
 
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_rows", None)
@@ -73,6 +87,9 @@ SERIES = {
 }
 
 
+# In[4]:
+
+
 def expand_series(
     series_name: str,
     decades: tuple[float, ...],
@@ -83,6 +100,9 @@ def expand_series(
     return arr[(arr >= vmin) & (arr <= vmax)]
 
 
+# In[5]:
+
+
 PA_CAP_POOL = expand_series("E24", (1e-11, 1e-10, 1e-09), 4.7e-11, 1e-09)
 PA_IND_POOL = expand_series("E12", (1e-08, 1e-07), 2.7e-08, 6.8e-07)
 TRIM_PA_CEXT_MID = 1.8e-11
@@ -90,6 +110,9 @@ TRIM_LPF_C1_MID = 1.8e-11
 C_BOARD_STRAY = 2.5e-12
 T2_ROPT_LOCKED = 8.05
 R_TR_PAIR = 0.1
+
+
+# In[6]:
 
 
 def fmt_eng(v: float, unit: str = "") -> str:
@@ -110,14 +133,23 @@ def fmt_eng(v: float, unit: str = "") -> str:
             return f"{v * 1000000000000.0:.4g}p{unit}"
 
 
+# In[7]:
+
+
 def db(x: np.ndarray | float) -> np.ndarray | float:
     return 20.0 * np.log10(np.maximum(np.abs(x), 1e-15))
+
+
+# In[8]:
 
 
 def section(title: str, width: int = 86) -> None:
     print("\n" + "=" * width)
     print(title)
     print("=" * width)
+
+
+# In[9]:
 
 
 PA_SPEC = {
@@ -165,32 +197,56 @@ _EOSS_TAB = PchipInterpolator(
 Q_RAW_50 = float(_QOSS_TAB(50.0))
 
 
+# In[10]:
+
+
 def temperature_factor(tj: float) -> float:
     return float(_RDS_CURVE(tj))
+
+
+# In[11]:
 
 
 def coss_const(v: np.ndarray | float) -> np.ndarray:
     return np.full_like(np.asarray(v, float), PA_SPEC["COSS_TR"])
 
 
+# In[12]:
+
+
 def qoss_const(v: np.ndarray | float) -> np.ndarray:
     return PA_SPEC["COSS_TR"] * np.abs(np.asarray(v, float))
+
+
+# In[13]:
 
 
 def eoss_const(v: np.ndarray | float) -> np.ndarray:
     return 0.5 * PA_SPEC["COSS_TR"] * np.asarray(v, float) ** 2
 
 
+# In[14]:
+
+
 def coss_tab(v: np.ndarray | float) -> np.ndarray:
     return _COSS_TAB(np.clip(np.abs(v), 0.0, 150.0))
+
+
+# In[15]:
 
 
 def qoss_tab(v: np.ndarray | float) -> np.ndarray:
     return np.sign(v) * _QOSS_TAB(np.abs(v))
 
 
+# In[16]:
+
+
 def eoss_tab(v: np.ndarray | float) -> np.ndarray:
     return _EOSS_TAB(np.abs(v))
+
+
+# In[17]:
 
 
 def analytical_class_e(vdd: float, pout: float, f0: float, coss_tr: float) -> dict:
@@ -235,6 +291,9 @@ def analytical_class_e(vdd: float, pout: float, f0: float, coss_tr: float) -> di
     }
 
 
+# In[18]:
+
+
 def make_device_model(kind: str, c_ext: float, r_on: float) -> dict:
     match kind:
         case "const":
@@ -257,6 +316,9 @@ def make_device_model(kind: str, c_ext: float, r_on: float) -> dict:
     }
 
 
+# In[19]:
+
+
 def dev_v_from_q(dev: dict, q: float) -> float:
     qf = float(q)
     aq = abs(qf)
@@ -277,9 +339,15 @@ def dev_v_from_q(dev: dict, q: float) -> float:
     return v if qf >= 0.0 else -v
 
 
+# In[20]:
+
+
 def dev_e_total(dev: dict, v: np.ndarray | float) -> np.ndarray:
     arr = np.asarray(v, float)
     return 0.5 * dev["Cext"] * arr**2 + np.asarray(dev["eoss_f"](arr), float)
+
+
+# In[21]:
 
 
 def simulate_cycle(
@@ -470,6 +538,9 @@ def simulate_cycle(
             raise ValueError(f"Unsupported device model: {dev}")
 
 
+# In[22]:
+
+
 def solve_dc_current(
     dev: dict,
     lt_val: float,
@@ -527,6 +598,9 @@ def solve_dc_current(
     )
 
 
+# In[23]:
+
+
 def run_pa_point(
     kind: str,
     r_on: float,
@@ -578,6 +652,9 @@ def run_pa_point(
     }
 
 
+# In[24]:
+
+
 def extract_pa_harmonics_dbc(pa_res: dict, n_harmonics: int = 5) -> tuple[float, ...]:
     """Extracts 2f0..Nf0 harmonic power in dBc relative to fundamental f0 via FFT of load current."""
     i_l = pa_res["h"]["i_L"]
@@ -589,6 +666,9 @@ def extract_pa_harmonics_dbc(pa_res: dict, n_harmonics: int = 5) -> tuple[float,
         float(10.0 * np.log10(spec[k] ** 2 / (p_fund + 1e-30) + 1e-18))
         for k in range(2, n_harmonics + 1)
     )
+
+
+# In[25]:
 
 
 def build_pa_cap_candidates(
@@ -605,6 +685,9 @@ def build_pa_cap_candidates(
                 if lo <= csum <= hi:
                     cands.append((csum, f"{fmt_eng(c1, 'F')}+{fmt_eng(c2, 'F')}"))
     return cands
+
+
+# In[26]:
 
 
 def optimize_class_e_joint_discrete(
@@ -972,6 +1055,9 @@ def optimize_class_e_joint_discrete(
     }
 
 
+# In[27]:
+
+
 def plot_pa_waveforms(pa_res: dict, f0: float) -> None:
     sel = [
         ("A", "A: Const-C (20m)", "k--"),
@@ -1034,6 +1120,9 @@ def plot_pa_waveforms(pa_res: dict, f0: float) -> None:
     )
 
 
+# In[28]:
+
+
 def plot_pa_power(pa_res: dict, f0: float) -> None:
     sel = [
         ("A", "A: Const-C (20m)", "k--"),
@@ -1081,6 +1170,9 @@ def plot_pa_power(pa_res: dict, f0: float) -> None:
     print_caption(
         "Instantaneous Class-E PA power balance (supply power P_src, switch conduction loss P_sw, stored shunt energy, and cycle power residual) across baseline and 20m/40m ZVS+ZDS optimized operating points."
     )
+
+
+# In[29]:
 
 
 def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
@@ -1154,6 +1246,9 @@ def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
     )
 
 
+# In[30]:
+
+
 LPF_CAP_POOL = expand_series("E24", (1e-12, 1e-11, 1e-10, 1e-09), 4.7e-12, 4.7e-09)
 LPF_IND_POOL = expand_series("E12", (1e-08, 1e-07, 1e-06), 2.2e-08, 2.2e-06)
 TOPO_SPECS = {
@@ -1189,6 +1284,9 @@ LPF_PARASITICS = {
         "f_srf_base": 220000000.0,
     },
 }
+
+
+# In[31]:
 
 
 def eval_abcd_vec(
@@ -1276,6 +1374,9 @@ def eval_abcd_vec(
     return (s21_db, s11_db)
 
 
+# In[32]:
+
+
 def eval_lpf_band(
     topo: str,
     x_vec: np.ndarray | list[float],
@@ -1315,6 +1416,9 @@ def eval_lpf_band(
     )
 
 
+# In[33]:
+
+
 def run_lpf_mc(
     topo: str,
     x_nom: np.ndarray | list[float],
@@ -1350,6 +1454,9 @@ def run_lpf_mc(
         float(np.min(s21_db[:, 0])),
         float(np.min(margins)),
     )
+
+
+# In[34]:
 
 
 def solve_joint_lpf_mip(
@@ -2043,12 +2150,21 @@ def solve_joint_lpf_mip(
     }
 
 
+# In[35]:
+
+
 def print_title(title: str) -> None:
     print(f"\n--- {title} ---")
 
 
+# In[36]:
+
+
 def print_caption(caption: str) -> None:
     print(f"Figure Caption: {caption}\n")
+
+
+# In[37]:
 
 
 def plot_joint_lpf_uq(
@@ -2181,6 +2297,9 @@ def plot_joint_lpf_uq(
         )
 
 
+# In[38]:
+
+
 FS, FS1, FS2, FSOUT = (192000.0, 48000.0, 24000.0, 8000.0)
 SSB = 2700.0
 FCRIT = FS - FSOUT / 2.0
@@ -2217,8 +2336,14 @@ CAP_CLASSES = {"C0G": 0.0, "C0G2": 0.15, "C0G1": 0.5}
 PAR_COST = 0.04
 
 
+# In[39]:
+
+
 def tol(cls: str) -> float:
     return PASSIVE_MODEL[cls][0]
+
+
+# In[40]:
 
 
 def draw_by_class(
@@ -2243,8 +2368,14 @@ def draw_by_class(
             raise ValueError(f"Unknown tolerance distribution: {dist}")
 
 
+# In[41]:
+
+
 def wrap_freq(f: np.ndarray | float, fs: float) -> np.ndarray:
     return (np.asarray(f) + fs / 2.0) % fs - fs / 2.0
+
+
+# In[42]:
 
 
 def rx_bpf_s21_zin(
@@ -2265,11 +2396,17 @@ def rx_bpf_s21_zin(
     return (s21_db, z_load)
 
 
+# In[43]:
+
+
 def tayloe_tf(
     f: np.ndarray | float, r_src_audio: float, c_tayloe: float = C_TAYLOE_20M
 ) -> np.ndarray:
     fc_t = 1.0 / (2.0 * np.pi * r_src_audio * c_tayloe)
     return 1.0 / (1.0 + 1j * np.asarray(f) / fc_t)
+
+
+# In[44]:
 
 
 def arch_a_tf(
@@ -2297,8 +2434,14 @@ def arch_a_tf(
     return h_hp * h_stage1 * h_sk
 
 
+# In[45]:
+
+
 HB_FIR = firwin(63, 12000.0, fs=FS1)
 POLY_FIR = firwin(161, 3350.0, fs=FS2)
+
+
+# In[46]:
 
 
 def cic_tf(f: np.ndarray | float) -> np.ndarray:
@@ -2311,9 +2454,15 @@ def cic_tf(f: np.ndarray | float) -> np.ndarray:
     return np.abs(ratio) ** 4
 
 
+# In[47]:
+
+
 def fir_tf(f: np.ndarray | float, coeff: np.ndarray, fs: float) -> np.ndarray:
     _, h = freqz(coeff, worN=2.0 * np.pi * np.asarray(f) / fs)
     return np.abs(h)
+
+
+# In[48]:
 
 
 def digital_chain_tf(f: np.ndarray | float) -> np.ndarray:
@@ -2323,6 +2472,9 @@ def digital_chain_tf(f: np.ndarray | float) -> np.ndarray:
         * fir_tf(wrap_freq(arr, FS1), HB_FIR, FS1)
         * fir_tf(wrap_freq(arr, FS2), POLY_FIR, FS2)
     )
+
+
+# In[49]:
 
 
 def passive_rc2_tf(
@@ -2339,6 +2491,9 @@ def passive_rc2_tf(
     return g1 * g2 / det
 
 
+# In[50]:
+
+
 def adc_settle_error(
     r_rec: np.ndarray | float,
     c_hold: np.ndarray | float,
@@ -2348,6 +2503,9 @@ def adc_settle_error(
     e0 = c_adc / (c_hold + c_adc)
     tau = (r_rec + R_ADC_SWITCH) * (c_hold + c_adc)
     return (e0 * np.exp(-t_acq / tau), e0, tau)
+
+
+# In[51]:
 
 
 RX_NAMES = ["c_ac", "r_in", "r_fb", "c_fb", "ra", "ca", "cb"]
@@ -2397,6 +2555,9 @@ RC_C_POOL = expand_series(
 )
 
 
+# In[52]:
+
+
 def _fc_from(h_db: np.ndarray) -> np.ndarray:
     below = h_db <= -3.0103
     has = below.any(axis=1)
@@ -2406,6 +2567,9 @@ def _fc_from(h_db: np.ndarray) -> np.ndarray:
     l0, l1 = (np.log(F_FC[idx[:, 0] - 1]), np.log(F_FC[idx[:, 0]]))
     fc = np.exp(l0 + (-3.0103 - h0) / (h1 - h0 + 1e-30) * (l1 - l0))
     return np.where(has, fc, 0.0)
+
+
+# In[53]:
 
 
 def rx_metrics_vec(
@@ -2430,6 +2594,9 @@ def rx_metrics_vec(
     return (stacked[:, 0], stacked[:, 1], stacked[:, 2])
 
 
+# In[54]:
+
+
 def rx_metrics_nom(
     val: dict[str, float], r_src_audio: float, c_tayloe: float = C_TAYLOE_20M
 ) -> np.ndarray:
@@ -2437,6 +2604,9 @@ def rx_metrics_nom(
         {n: [val[n]] for n in RX_NAMES}, r_src_audio, c_tayloe=c_tayloe
     )
     return np.array([float(a[0]), float(p[0]), float(fc[0]) / 1000.0])
+
+
+# In[55]:
 
 
 def rx_worst_case(
@@ -2460,6 +2630,9 @@ def rx_worst_case(
     )
 
 
+# In[56]:
+
+
 def rx_verify(
     val: dict[str, float],
     cls: dict[str, str],
@@ -2476,6 +2649,9 @@ def rx_verify(
     return (viol, fc, a, p)
 
 
+# In[57]:
+
+
 def rx_monte_carlo(
     val: dict[str, float],
     cls: dict[str, str],
@@ -2488,6 +2664,9 @@ def rx_monte_carlo(
     rng = np.random.default_rng(seed)
     x = {n: val[n] * draw_by_class(rng, cls[n], runs, dist) for n in RX_NAMES}
     return rx_metrics_vec(x, r_src_audio, c_tayloe=c_tayloe)
+
+
+# In[58]:
 
 
 def rx_build_candidates(
@@ -2525,6 +2704,9 @@ def rx_build_candidates(
     ]
 
 
+# In[59]:
+
+
 def rx_jacobian(
     val: dict[str, float], r_src_audio: float, eps: float = 0.001
 ) -> np.ndarray:
@@ -2536,6 +2718,9 @@ def rx_jacobian(
     a, p, fc = rx_metrics_vec(x_mat, r_src_audio, c_tayloe=C_TAYLOE_20M)
     m = np.column_stack([a, p, fc / 1000.0])
     return (m[:k] - m[k:]) / (2.0 * eps)
+
+
+# In[60]:
 
 
 def rx_solve_step(
@@ -2619,6 +2804,9 @@ def rx_solve_step(
     }
 
 
+# In[61]:
+
+
 def optimize_rx_audio(
     val: dict[str, float],
     cls: dict[str, str],
@@ -2662,6 +2850,9 @@ def optimize_rx_audio(
             if delta < 0.01:
                 break
     return (val, cls, lbl_out, viol <= 1e-09)
+
+
+# In[62]:
 
 
 def design_passive_rc2(
@@ -2729,6 +2920,9 @@ def design_passive_rc2(
     return (val, cls, w, rc2_viol(w) <= 1e-09)
 
 
+# In[63]:
+
+
 def print_rx_bom(
     title: str, val: dict[str, float], cls: dict[str, str], lbl: dict[str, str]
 ) -> None:
@@ -2745,6 +2939,9 @@ def print_rx_bom(
             f"  {n:<5} {RX_ROLE[n]:<33} {fmt_eng(val[n], unit):>9} {lbl[n]:<14} {cls[n]:<7} {t * 100:>4.0f}% {fmt_eng(val[n] * (1.0 - t), unit):>9} {fmt_eng(val[n] * (1.0 + t), unit):>9}  {val[n]:>14.6g}"
         )
     print("  " + "-" * 100)
+
+
+# In[64]:
 
 
 def print_rx_derived(
@@ -2786,6 +2983,9 @@ def print_rx_derived(
     print(
         f"  realistic OPA2320 (10 MHz GBW) alias  : {a_real:+.2f} dB (bonus margin: {m[0] - a_real:+.2f} dB)"
     )
+
+
+# In[65]:
 
 
 def plot_rx_uq(
@@ -2879,6 +3079,9 @@ def plot_rx_uq(
     )
 
 
+# In[66]:
+
+
 def plot_ra_sweep(
     design: dict, r_src_audio: float, lo: float = 6800.0, hi: float = 14000.0
 ) -> None:
@@ -2943,6 +3146,9 @@ def plot_ra_sweep(
     )
 
 
+# In[67]:
+
+
 def plot_rx_analog_compare(
     designs: list[dict],
     rc2_designs: list[dict],
@@ -3003,6 +3209,9 @@ def plot_rx_analog_compare(
     print_caption(
         f"Nominal normalized frequency response comparing active Arch-A Sallen-Key designs against passive RC2 candidates over 0–{fmax / 1000.0:.0f} kHz (top) and the 0–6 kHz SSB voice passband (bottom)."
     )
+
+
+# In[68]:
 
 
 def print_pa_full_report(
@@ -3073,6 +3282,9 @@ def print_pa_full_report(
         print(pd.DataFrame(delta_rows).to_string(index=False))
 
 
+# In[69]:
+
+
 def print_rx_quantile_table(name: str, worst_alias: np.ndarray) -> None:
     """Restores the 6-level sigma/quantile alias rejection table from AudioOpt."""
     print(f"\n{name} - alias rejection statistics")
@@ -3094,6 +3306,9 @@ def print_rx_quantile_table(name: str, worst_alias: np.ndarray) -> None:
             f"{label:<10} {q:>10.5f}% {v:>+12.2f} dB {TARGET_ALIAS - v:>+10.2f} dB {('PASS' if TARGET_ALIAS - v >= 0 else 'FAIL'):>9}"
         )
     print("-" * 68)
+
+
+# In[70]:
 
 
 def print_rx_full_comparison(
@@ -3202,6 +3417,9 @@ def print_rx_full_comparison(
     row("verdict", ["FEASIBLE" if d["ok"] else "INFEASIBLE" for d in rc2_designs])
 
 
+# In[71]:
+
+
 def print_consolidated_bom_summary(
     pa_joint: dict,
     pa_label: str,
@@ -3274,6 +3492,9 @@ def print_consolidated_bom_summary(
         if d.get("ok", False):
             parts = ", ".join(f"{n}={d['lbl'][n]} [{d['cls'][n]}]" for n in RX_OPT)
             print(f"    * {d['name']:<22}: {parts}")
+
+
+# In[72]:
 
 
 def run_unified_transceiver(pa_tag: str = "T1") -> None:
@@ -3684,5 +3905,9 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
     )
 
 
+# In[73]:
+
+
 if __name__ == "__main__":
     run_unified_transceiver()
+
