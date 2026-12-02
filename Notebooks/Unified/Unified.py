@@ -1,9 +1,3 @@
-#!/usr/bin/env python
-# coding: utf-8
-
-# In[1]:
-
-
 import itertools
 import time
 import warnings
@@ -95,6 +89,7 @@ TRIM_PA_CEXT_MID = 1.8e-11
 TRIM_LPF_C1_MID = 1.8e-11
 C_BOARD_STRAY = 2.5e-12
 T2_ROPT_LOCKED = 8.05
+R_TR_PAIR = 0.1
 
 
 def fmt_eng(v: float, unit: str = "") -> str:
@@ -547,7 +542,7 @@ def run_pa_point(
 ) -> dict:
     t_per = 1.0 / f0
     w0 = 2.0 * np.pi * f0
-    tank_esr = w0 * l1_val / 60.0 + w0 * l2_val / 45.0
+    tank_esr = w0 * l1_val / 60.0 + w0 * l2_val / 45.0 + R_TR_PAIR
     idc_est = PA_SPEC["POUT_TARGET"] / vdd
     dev = make_device_model(
         kind, c_ext + (C_BOARD_STRAY if kind == "nonlin" else 0.0), r_on
@@ -677,8 +672,8 @@ def optimize_class_e_joint_discrete(
         l1_40 = l1_20 + l1_add40
         l2_40 = l2_20 + l2_add40
         c2_40 = c2_20 + c2_add40
-        esr_20 = 2.0 * np.pi * f20 * (l1_20 / 60.0 + l2_20 / 45.0)
-        esr_40 = 2.0 * np.pi * f40 * (l1_40 / 60.0 + l2_40 / 45.0)
+        esr_20 = 2.0 * np.pi * f20 * (l1_20 / 60.0 + l2_20 / 45.0) + R_TR_PAIR
+        esr_40 = 2.0 * np.pi * f40 * (l1_40 / 60.0 + l2_40 / 45.0) + R_TR_PAIR
         try:
             dev20 = make_device_model("nonlin", c_ext_20, r_on)
             h20, idc20 = solve_dc_current(
@@ -2252,6 +2247,24 @@ def wrap_freq(f: np.ndarray | float, fs: float) -> np.ndarray:
     return (np.asarray(f) + fs / 2.0) % fs - fs / 2.0
 
 
+def rx_bpf_s21_zin(
+    f0: float, c_ser: float, l_shunt: float, zs: float, q_l: float
+) -> tuple[float, float]:
+    w = 2.0 * np.pi * f0
+    zc = 1.0 / (1j * w * c_ser)
+    zl = w * l_shunt / q_l + 1j * w * l_shunt
+    yl = 1.0 / zl
+    a = 1.0 + zc * yl
+    b = 2.0 * zc + zc**2 * yl
+    c = yl
+    d = 1.0 + zc * yl
+    z_out = (d * zs + b) / (c * zs + a)
+    z_load = float(np.real(z_out))
+    denom = a * z_load + b + c * zs * z_load + d * zs
+    s21_db = float(10.0 * np.log10(4.0 * zs * z_load / np.abs(denom) ** 2 + 1e-18))
+    return (s21_db, z_load)
+
+
 def tayloe_tf(
     f: np.ndarray | float, r_src_audio: float, c_tayloe: float = C_TAYLOE_20M
 ) -> np.ndarray:
@@ -2269,6 +2282,7 @@ def arch_a_tf(
     ca: float,
     cb: float,
     r_src_audio: float,
+    gbw_hz: float = np.inf,
 ) -> np.ndarray:
     s = 2j * np.pi * np.asarray(f, float)
     r_tot = r_in + r_src_audio
@@ -2278,7 +2292,7 @@ def arch_a_tf(
     q_val = np.sqrt(ca / cb) / 2.0
     h_sk = w0**2 / (s**2 + s * w0 / q_val + w0**2)
     zf = r_fb / (1.0 + s * r_fb * c_fb)
-    a_ol = 2.0 * np.pi * 20000000.0 / s
+    a_ol = np.inf if not np.isfinite(gbw_hz) else 2.0 * np.pi * gbw_hz / s
     h_stage1 = zf / r_tot / (1.0 + (1.0 + zf / r_tot) / a_ol) / (r_fb / r_tot)
     return h_hp * h_stage1 * h_sk
 
@@ -2353,9 +2367,9 @@ VAL0 = {
     "c_ac": 1e-05,
     "r_in": 301.0,
     "r_fb": 50000.0,
-    "c_fb": 2.2e-10,
-    "ra": 10000.0,
-    "ca": 1.5e-09,
+    "c_fb": 2e-10,
+    "ra": 11500.0,
+    "ca": 1.6e-09,
     "cb": 7.5e-10,
 }
 CLS0 = {
@@ -2761,6 +2775,16 @@ def print_rx_derived(
     )
     print(
         f"  nominal alias / passband dev         : {m[0]:+.2f} dB (limit {TARGET_ALIAS:+.2f}) / {m[1]:.3f} dB (limit {MAX_PASS_LOSS_DB})"
+    )
+    a_real = float(
+        db(
+            tayloe_tf(F_A, r_src_audio, C_TAYLOE_20M)
+            * digital_chain_tf(F_A)
+            * arch_a_tf(F_A, **val, r_src_audio=r_src_audio, gbw_hz=10000000.0)
+        ).max()
+    )
+    print(
+        f"  realistic OPA2320 (10 MHz GBW) alias  : {a_real:+.2f} dB (bonus margin: {m[0] - a_real:+.2f} dB)"
     )
 
 
@@ -3520,7 +3544,16 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
                 q_l_20=60.0,
                 q_l_40=45.0,
             )
-    r_src_audio = 4.0 * (ropt_pa + R_ON_TAYLOE)
+    s21_bpf20, z_bpf20 = rx_bpf_s21_zin(
+        F20, 1.34e-10, 1.97e-07, ropt_pa + R_TR_PAIR, 60.0
+    )
+    s21_bpf40, z_bpf40 = rx_bpf_s21_zin(
+        F40, 2.86e-10, 3.94e-07, ropt_pa + R_TR_PAIR, 45.0
+    )
+    print(
+        f"RX BPF (C-L-C T): 20m S21={s21_bpf20:.2f} dB, Zout={z_bpf20:.2f} Ω | 40m S21={s21_bpf40:.2f} dB, Zout={z_bpf40:.2f} Ω"
+    )
+    r_src_audio = 4.0 * (z_bpf20 + R_ON_TAYLOE)
     section(
         f"3. RX AUDIO CHAIN (R_rf={ropt_pa:.2f}Ω, R_audio={r_src_audio:.2f}Ω + TAYLOE 2x)"
     )
@@ -3653,6 +3686,3 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
 
 if __name__ == "__main__":
     run_unified_transceiver()
-
-
-# In[ ]:
