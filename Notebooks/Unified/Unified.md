@@ -2333,21 +2333,21 @@ def wrap_freq(f: np.ndarray | float, fs: float) -> np.ndarray:
 
 ```python
 def rx_bpf_s21_zin(
-    f0: float, c_ser: float, l_shunt: float, zs: float, q_l: float
+    f0: float, c_ser: float, l_shunt: float, zs: float, zl: float, q_l: float
 ) -> tuple[float, float]:
     w = 2.0 * np.pi * f0
     zc = 1.0 / (1j * w * c_ser)
-    zl = w * l_shunt / q_l + 1j * w * l_shunt
-    yl = 1.0 / zl
+    zl_ind = w * l_shunt / q_l + 1j * w * l_shunt
+    yl = 1.0 / zl_ind
     a = 1.0 + zc * yl
     b = 2.0 * zc + zc**2 * yl
     c = yl
     d = 1.0 + zc * yl
     z_out = (d * zs + b) / (c * zs + a)
-    z_load = float(np.real(z_out))
-    denom = a * z_load + b + c * zs * z_load + d * zs
-    s21_db = float(10.0 * np.log10(4.0 * zs * z_load / np.abs(denom) ** 2 + 1e-18))
-    return (s21_db, z_load)
+    z_src_seen = float(np.abs(z_out))
+    denom = a * zl + b + c * zs * zl + d * zs
+    s21_db = float(10.0 * np.log10(4.0 * zs * zl / np.abs(denom) ** 2 + 1e-18))
+    return (s21_db, z_src_seen)
 ```
 
 
@@ -3689,11 +3689,27 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
                 q_l_20=60.0,
                 q_l_40=45.0,
             )
+    c_bpf20 = float(
+        LPF_CAP_POOL[
+            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F20 * ropt_pa)))
+        ]
+    )
+    l_bpf20 = float(
+        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - ropt_pa / (2.0 * np.pi * F20)))]
+    )
     s21_bpf20, z_bpf20 = rx_bpf_s21_zin(
-        F20, 1.34e-10, 1.97e-07, ropt_pa + R_TR_PAIR, 60.0
+        F20, c_bpf20, l_bpf20, ropt_pa + R_TR_PAIR, ropt_pa, 60.0
+    )
+    c_bpf40 = float(
+        LPF_CAP_POOL[
+            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F40 * ropt_pa)))
+        ]
+    )
+    l_bpf40 = float(
+        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - ropt_pa / (2.0 * np.pi * F40)))]
     )
     s21_bpf40, z_bpf40 = rx_bpf_s21_zin(
-        F40, 2.86e-10, 3.94e-07, ropt_pa + R_TR_PAIR, 45.0
+        F40, c_bpf40, l_bpf40, ropt_pa + R_TR_PAIR, ropt_pa, 45.0
     )
     print(
         f"RX BPF (C-L-C T): 20m S21={s21_bpf20:.2f} dB, Zout={z_bpf20:.2f} Ω | 40m S21={s21_bpf40:.2f} dB, Zout={z_bpf40:.2f} Ω"
@@ -3842,13 +3858,13 @@ if __name__ == "__main__":
     Analytical Class-E: Ropt=8.2229 Ω | Csh=250.70 pF | L1=106.40 nH | L2=276.98 nH | C2=455.15 pF
     Thermal check (Fig 8): RON_typ @ 75°C = 0.5200 Ω | Integrated Qoss(50V) = 467.72 pC
       [T1_A SLSQP] success=True | msg='Optimization terminated successfully' | x*=[227.72 113.74 284.31 469.21 223.19 445.18   7.83]
-      T1_A MILP Joint ZVS+ZDS in 154.8s | 20m: Cext=240pF+trim(18pF), L1=150nH, L2=220nH, C2=560pF, Ropt=7.83Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=220nH, +C2=510pF
+      T1_A MILP Joint ZVS+ZDS in 155.7s | 20m: Cext=240pF+trim(18pF), L1=150nH, L2=220nH, C2=560pF, Ropt=7.83Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=220nH, +C2=510pF
       [T1_B SLSQP] success=True | msg='Optimization terminated successfully' | x*=[229.26 116.01 286.59 460.45 224.92 457.09 109.82 280.38   7.78]
-      T1_B MILP Joint ZVS+ZDS in 180.4s | 20m: Cext=240pF+trim(18pF), L1=82nH, L2=330nH, C2=470pF, Ropt=7.78Ω | 40m add-on: +Cext=270pF, +L1=120nH, +L2=270nH, +C2=470pF
+      T1_B MILP Joint ZVS+ZDS in 182.4s | 20m: Cext=240pF+trim(18pF), L1=82nH, L2=330nH, C2=470pF, Ropt=7.78Ω | 40m add-on: +Cext=270pF, +L1=120nH, +L2=270nH, +C2=470pF
       [T2_A SLSQP] success=True | msg='Optimization terminated successfully' | x*=[230.48 116.87 287.51 476.72 232.9  437.89]
-      T2_A MILP Joint ZVS+ZDS in 186.6s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=330nH, +C2=360pF
+      T2_A MILP Joint ZVS+ZDS in 188.9s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=150nH, +L2=330nH, +C2=360pF
       [T2_B SLSQP] success=True | msg='Optimization terminated successfully' | x*=[229.38 120.52 291.05 463.09 227.13 457.38 110.48 281.06]
-      T2_B MILP Joint ZVS+ZDS in 221.0s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=100nH, +L2=330nH, +C2=430pF
+      T2_B MILP Joint ZVS+ZDS in 224.0s | 20m: Cext=220pF+trim(18pF), L1=150nH, L2=330nH, C2=360pF, Ropt=8.05Ω | 40m add-on: +Cext=270pF, +L1=100nH, +L2=330nH, +C2=430pF
     
     ### CLASS-E PA FULL DIAGNOSTICS TABLE
     
@@ -5003,14 +5019,14 @@ if __name__ == "__main__":
 
     Figure Caption: TX match + harmonic LPF Monte Carlo sweep (C:C0G2 ±2%, L:C0G2 ±2%) for 40m Converted [L fest, 4x C] (7.10 MHz, Q=45, 7.83Ω → 50Ω): rows show Ideal (0 nH), Tight 4-Layer (1.0 nH), and Conservative (2.8 nH) parasitics; columns show S21 harmonic rejection vs. FCC -43 dBc limits (left) and S11 passband return loss (right).
     
-    RX BPF (C-L-C T): 20m S21=-32.35 dB, Zout=1.01 Ω | 40m S21=-29.68 dB, Zout=1.29 Ω
+    RX BPF (C-L-C T): 20m S21=-0.17 dB, Zout=6.75 Ω | 40m S21=-0.18 dB, Zout=8.08 Ω
     
     ======================================================================================
-    3. RX AUDIO CHAIN (R_rf=7.83Ω, R_audio=24.05Ω + TAYLOE 2x)
+    3. RX AUDIO CHAIN (R_rf=7.83Ω, R_audio=47.02Ω + TAYLOE 2x)
     ======================================================================================
     ADC Settling (R_kick=100 Ω, C_kick=1.0 nF): charge-share=0.596%, tau=100.6 ns, residual=1.46e-10 LSB -> PASS
-      RC2 (C0G caps)    : INFEASIBLE | alias=-66.53 dB, droop=4.360 dB, fc_min=2.19 kHz, settle=2.15 LSB
-      RC2 (C0G1 caps)   : INFEASIBLE | alias=-66.52 dB, droop=3.902 dB, fc_min=2.36 kHz, settle=1.91 LSB
+      RC2 (C0G caps)    : INFEASIBLE | alias=-66.51 dB, droop=4.333 dB, fc_min=2.20 kHz, settle=2.15 LSB
+      RC2 (C0G1 caps)   : INFEASIBLE | alias=-66.54 dB, droop=3.892 dB, fc_min=2.36 kHz, settle=1.91 LSB
     
     Original design — Component Table (Identical on 20m & 40m)
       ----------------------------------------------------------------------------------------------------
@@ -5026,26 +5042,26 @@ if __name__ == "__main__":
       ----------------------------------------------------------------------------------------------------
     
     Original design — Derived Quantities
-      signal gain (r_fb / (r_in + R_src)) : 153.82 V/V = 43.74 dB (R_src = 24.05 ohm)
-      AC-coupling HPF corner               : 48.96 Hz
+      signal gain (r_fb / (r_in + R_src)) : 143.67 V/V = 43.15 dB (R_src = 47.02 ohm)
+      AC-coupling HPF corner               : 45.73 Hz
       diff-amp feedback pole (pole 1)      : 15.915 kHz
       Sallen-Key f0 / Q                    : 12.634 kHz / 0.7303
-      cascade -3 dB corner (nominal)       : 11.643 kHz | worst-corner fc_min: 10.558 kHz
+      cascade -3 dB corner (nominal)       : 11.518 kHz | worst-corner fc_min: 10.464 kHz
       Q over tolerance corners             : 0.6947 .. 0.7678 (allowed 0.6..0.85)
-      nominal alias / passband dev         : -68.73 dB (limit -66.52) / 0.277 dB (limit 0.5)
-      realistic OPA2320 (10 MHz GBW) alias  : -70.62 dB (bonus margin: +1.89 dB)
-        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.13 dB | Droop: 0.333 dB | fc_min: 10.56 kHz | Q: 0.695..0.768
-        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.18 dB | Droop: 0.333 dB | fc_min: 10.56 kHz | Q: 0.695..0.768
+      nominal alias / passband dev         : -68.77 dB (limit -66.52) / 0.277 dB (limit 0.5)
+      realistic OPA2320 (10 MHz GBW) alias  : -70.56 dB (bonus margin: +1.78 dB)
+        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.18 dB | Droop: 0.333 dB | fc_min: 10.46 kHz | Q: 0.695..0.768
+        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.37 dB | Droop: 0.333 dB | fc_min: 10.46 kHz | Q: 0.695..0.768
     
     Original design - alias rejection statistics
     --------------------------------------------------------------------
     Level         Quantile      Response       Margin   Verdict
-    Median       50.00000%       -68.71 dB      +2.19 dB      PASS
-    1 sigma      84.13450%       -68.42 dB      +1.90 dB      PASS
-    2 sigma      97.72500%       -68.14 dB      +1.62 dB      PASS
-    3 sigma      99.86500%       -67.86 dB      +1.34 dB      PASS
-    4 sigma      99.99683%       -67.65 dB      +1.13 dB      PASS
-    Maximum     100.00000%       -67.63 dB      +1.12 dB      PASS
+    Median       50.00000%       -68.76 dB      +2.24 dB      PASS
+    1 sigma      84.13450%       -68.46 dB      +1.95 dB      PASS
+    2 sigma      97.72500%       -68.19 dB      +1.67 dB      PASS
+    3 sigma      99.86500%       -67.91 dB      +1.39 dB      PASS
+    4 sigma      99.99683%       -67.69 dB      +1.17 dB      PASS
+    Maximum     100.00000%       -67.68 dB      +1.16 dB      PASS
     --------------------------------------------------------------------
     
     --- Original design — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
@@ -5074,26 +5090,26 @@ if __name__ == "__main__":
       ----------------------------------------------------------------------------------------------------
     
     Original, C0G1 — Derived Quantities
-      signal gain (r_fb / (r_in + R_src)) : 153.82 V/V = 43.74 dB (R_src = 24.05 ohm)
-      AC-coupling HPF corner               : 48.96 Hz
+      signal gain (r_fb / (r_in + R_src)) : 143.67 V/V = 43.15 dB (R_src = 47.02 ohm)
+      AC-coupling HPF corner               : 45.73 Hz
       diff-amp feedback pole (pole 1)      : 15.915 kHz
       Sallen-Key f0 / Q                    : 12.634 kHz / 0.7303
-      cascade -3 dB corner (nominal)       : 11.643 kHz | worst-corner fc_min: 11.079 kHz
+      cascade -3 dB corner (nominal)       : 11.518 kHz | worst-corner fc_min: 10.987 kHz
       Q over tolerance corners             : 0.7230 .. 0.7376 (allowed 0.6..0.85)
-      nominal alias / passband dev         : -68.73 dB (limit -66.52) / 0.277 dB (limit 0.5)
-      realistic OPA2320 (10 MHz GBW) alias  : -70.62 dB (bonus margin: +1.89 dB)
-        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -68.20 dB | Droop: 0.291 dB | fc_min: 11.08 kHz | Q: 0.723..0.738
-        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -68.25 dB | Droop: 0.291 dB | fc_min: 11.08 kHz | Q: 0.723..0.738
+      nominal alias / passband dev         : -68.77 dB (limit -66.52) / 0.277 dB (limit 0.5)
+      realistic OPA2320 (10 MHz GBW) alias  : -70.56 dB (bonus margin: +1.78 dB)
+        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -68.25 dB | Droop: 0.290 dB | fc_min: 10.99 kHz | Q: 0.723..0.738
+        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -68.44 dB | Droop: 0.290 dB | fc_min: 10.99 kHz | Q: 0.723..0.738
     
     Original, C0G1 - alias rejection statistics
     --------------------------------------------------------------------
     Level         Quantile      Response       Margin   Verdict
-    Median       50.00000%       -68.72 dB      +2.20 dB      PASS
-    1 sigma      84.13450%       -68.63 dB      +2.11 dB      PASS
-    2 sigma      97.72500%       -68.54 dB      +2.02 dB      PASS
-    3 sigma      99.86500%       -68.47 dB      +1.95 dB      PASS
-    4 sigma      99.99683%       -68.39 dB      +1.87 dB      PASS
-    Maximum     100.00000%       -68.39 dB      +1.87 dB      PASS
+    Median       50.00000%       -68.77 dB      +2.25 dB      PASS
+    1 sigma      84.13450%       -68.68 dB      +2.16 dB      PASS
+    2 sigma      97.72500%       -68.59 dB      +2.07 dB      PASS
+    3 sigma      99.86500%       -68.51 dB      +1.99 dB      PASS
+    4 sigma      99.99683%       -68.44 dB      +1.92 dB      PASS
+    Maximum     100.00000%       -68.43 dB      +1.92 dB      PASS
     --------------------------------------------------------------------
     
     --- Original, C0G1 — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
@@ -5122,26 +5138,26 @@ if __name__ == "__main__":
       ----------------------------------------------------------------------------------------------------
     
     Opt. single (C0G) — Derived Quantities
-      signal gain (r_fb / (r_in + R_src)) : 153.82 V/V = 43.74 dB (R_src = 24.05 ohm)
-      AC-coupling HPF corner               : 48.96 Hz
+      signal gain (r_fb / (r_in + R_src)) : 143.67 V/V = 43.15 dB (R_src = 47.02 ohm)
+      AC-coupling HPF corner               : 45.73 Hz
       diff-amp feedback pole (pole 1)      : 15.915 kHz
       Sallen-Key f0 / Q                    : 12.634 kHz / 0.7303
-      cascade -3 dB corner (nominal)       : 11.643 kHz | worst-corner fc_min: 10.558 kHz
+      cascade -3 dB corner (nominal)       : 11.518 kHz | worst-corner fc_min: 10.464 kHz
       Q over tolerance corners             : 0.6947 .. 0.7678 (allowed 0.6..0.85)
-      nominal alias / passband dev         : -68.73 dB (limit -66.52) / 0.277 dB (limit 0.5)
-      realistic OPA2320 (10 MHz GBW) alias  : -70.62 dB (bonus margin: +1.89 dB)
-        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.13 dB | Droop: 0.333 dB | fc_min: 10.56 kHz | Q: 0.695..0.768
-        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.18 dB | Droop: 0.333 dB | fc_min: 10.56 kHz | Q: 0.695..0.768
+      nominal alias / passband dev         : -68.77 dB (limit -66.52) / 0.277 dB (limit 0.5)
+      realistic OPA2320 (10 MHz GBW) alias  : -70.56 dB (bonus margin: +1.78 dB)
+        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.18 dB | Droop: 0.333 dB | fc_min: 10.46 kHz | Q: 0.695..0.768
+        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.37 dB | Droop: 0.333 dB | fc_min: 10.46 kHz | Q: 0.695..0.768
     
     Opt. single (C0G) - alias rejection statistics
     --------------------------------------------------------------------
     Level         Quantile      Response       Margin   Verdict
-    Median       50.00000%       -68.71 dB      +2.19 dB      PASS
-    1 sigma      84.13450%       -68.42 dB      +1.90 dB      PASS
-    2 sigma      97.72500%       -68.14 dB      +1.62 dB      PASS
-    3 sigma      99.86500%       -67.86 dB      +1.34 dB      PASS
-    4 sigma      99.99683%       -67.65 dB      +1.13 dB      PASS
-    Maximum     100.00000%       -67.63 dB      +1.12 dB      PASS
+    Median       50.00000%       -68.76 dB      +2.24 dB      PASS
+    1 sigma      84.13450%       -68.46 dB      +1.95 dB      PASS
+    2 sigma      97.72500%       -68.19 dB      +1.67 dB      PASS
+    3 sigma      99.86500%       -67.91 dB      +1.39 dB      PASS
+    4 sigma      99.99683%       -67.69 dB      +1.17 dB      PASS
+    Maximum     100.00000%       -67.68 dB      +1.16 dB      PASS
     --------------------------------------------------------------------
     
     --- Opt. single (C0G) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
@@ -5170,26 +5186,26 @@ if __name__ == "__main__":
       ----------------------------------------------------------------------------------------------------
     
     Opt. parallel (C0G) — Derived Quantities
-      signal gain (r_fb / (r_in + R_src)) : 153.82 V/V = 43.74 dB (R_src = 24.05 ohm)
-      AC-coupling HPF corner               : 48.96 Hz
+      signal gain (r_fb / (r_in + R_src)) : 143.67 V/V = 43.15 dB (R_src = 47.02 ohm)
+      AC-coupling HPF corner               : 45.73 Hz
       diff-amp feedback pole (pole 1)      : 17.206 kHz
       Sallen-Key f0 / Q                    : 11.697 kHz / 0.7974
-      cascade -3 dB corner (nominal)       : 12.027 kHz | worst-corner fc_min: 11.058 kHz
+      cascade -3 dB corner (nominal)       : 11.919 kHz | worst-corner fc_min: 10.976 kHz
       Q over tolerance corners             : 0.7585 .. 0.8384 (allowed 0.6..0.85)
-      nominal alias / passband dev         : -69.39 dB (limit -66.52) / 0.188 dB (limit 0.5)
-      realistic OPA2320 (10 MHz GBW) alias  : -71.42 dB (bonus margin: +2.03 dB)
-        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.79 dB | Droop: 0.241 dB | fc_min: 11.06 kHz | Q: 0.759..0.838
-        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.84 dB | Droop: 0.241 dB | fc_min: 11.06 kHz | Q: 0.759..0.838
+      nominal alias / passband dev         : -69.44 dB (limit -66.52) / 0.188 dB (limit 0.5)
+      realistic OPA2320 (10 MHz GBW) alias  : -71.35 dB (bonus margin: +1.91 dB)
+        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.84 dB | Droop: 0.241 dB | fc_min: 10.98 kHz | Q: 0.759..0.838
+        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -68.03 dB | Droop: 0.241 dB | fc_min: 10.98 kHz | Q: 0.759..0.838
     
     Opt. parallel (C0G) - alias rejection statistics
     --------------------------------------------------------------------
     Level         Quantile      Response       Margin   Verdict
-    Median       50.00000%       -69.37 dB      +2.85 dB      PASS
-    1 sigma      84.13450%       -69.08 dB      +2.56 dB      PASS
-    2 sigma      97.72500%       -68.80 dB      +2.28 dB      PASS
-    3 sigma      99.86500%       -68.52 dB      +2.00 dB      PASS
-    4 sigma      99.99683%       -68.31 dB      +1.79 dB      PASS
-    Maximum     100.00000%       -68.30 dB      +1.78 dB      PASS
+    Median       50.00000%       -69.42 dB      +2.90 dB      PASS
+    1 sigma      84.13450%       -69.13 dB      +2.61 dB      PASS
+    2 sigma      97.72500%       -68.85 dB      +2.33 dB      PASS
+    3 sigma      99.86500%       -68.57 dB      +2.05 dB      PASS
+    4 sigma      99.99683%       -68.36 dB      +1.84 dB      PASS
+    Maximum     100.00000%       -68.34 dB      +1.82 dB      PASS
     --------------------------------------------------------------------
     
     --- Opt. parallel (C0G) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
@@ -5213,31 +5229,31 @@ if __name__ == "__main__":
       r_fb  Diff-amp feedback resistor              50k 50k            R1pct      1%     49.5k     50.5k           50000
       c_fb  Diff-amp feedback cap (pole 1)        180pF 180pF          C0G1       1%   178.2pF   181.8pF         1.8e-10
       ra    Sallen-Key R (both resistors)         11.3k 11.3k          R1pct      1%    11.19k    11.41k           11300
-      ca    Sallen-Key Ca (feedback cap)          1.8nF 1.8nF          C0G1       1%   1.782nF   1.818nF         1.8e-09
+      ca    Sallen-Key Ca (feedback cap)          1.8nF 1.8nF          C0G2       2%   1.764nF   1.836nF         1.8e-09
       cb    Sallen-Key Cb (cap to ground)         680pF 680pF          C0G1       1%   673.2pF   686.8pF         6.8e-10
       ----------------------------------------------------------------------------------------------------
     
     Opt. single (any) — Derived Quantities
-      signal gain (r_fb / (r_in + R_src)) : 153.82 V/V = 43.74 dB (R_src = 24.05 ohm)
-      AC-coupling HPF corner               : 48.96 Hz
+      signal gain (r_fb / (r_in + R_src)) : 143.67 V/V = 43.15 dB (R_src = 47.02 ohm)
+      AC-coupling HPF corner               : 45.73 Hz
       diff-amp feedback pole (pole 1)      : 17.684 kHz
       Sallen-Key f0 / Q                    : 12.731 kHz / 0.8135
-      cascade -3 dB corner (nominal)       : 13.093 kHz | worst-corner fc_min: 12.545 kHz
-      Q over tolerance corners             : 0.8054 .. 0.8217 (allowed 0.6..0.85)
-      nominal alias / passband dev         : -67.68 dB (limit -66.52) / 0.182 dB (limit 0.5)
-      realistic OPA2320 (10 MHz GBW) alias  : -69.76 dB (bonus margin: +2.08 dB)
-        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.16 dB | Droop: 0.195 dB | fc_min: 12.55 kHz | Q: 0.805..0.822
-        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.21 dB | Droop: 0.195 dB | fc_min: 12.55 kHz | Q: 0.805..0.822
+      cascade -3 dB corner (nominal)       : 12.977 kHz | worst-corner fc_min: 12.459 kHz
+      Q over tolerance corners             : 0.8013 .. 0.8257 (allowed 0.6..0.85)
+      nominal alias / passband dev         : -67.73 dB (limit -66.52) / 0.182 dB (limit 0.5)
+      realistic OPA2320 (10 MHz GBW) alias  : -69.68 dB (bonus margin: +1.96 dB)
+        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.12 dB | Droop: 0.198 dB | fc_min: 12.46 kHz | Q: 0.801..0.826
+        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.31 dB | Droop: 0.198 dB | fc_min: 12.46 kHz | Q: 0.801..0.826
     
     Opt. single (any) - alias rejection statistics
     --------------------------------------------------------------------
     Level         Quantile      Response       Margin   Verdict
-    Median       50.00000%       -67.68 dB      +1.16 dB      PASS
-    1 sigma      84.13450%       -67.59 dB      +1.07 dB      PASS
-    2 sigma      97.72500%       -67.50 dB      +0.98 dB      PASS
+    Median       50.00000%       -67.72 dB      +1.20 dB      PASS
+    1 sigma      84.13450%       -67.62 dB      +1.10 dB      PASS
+    2 sigma      97.72500%       -67.51 dB      +0.99 dB      PASS
     3 sigma      99.86500%       -67.42 dB      +0.90 dB      PASS
-    4 sigma      99.99683%       -67.34 dB      +0.82 dB      PASS
-    Maximum     100.00000%       -67.34 dB      +0.82 dB      PASS
+    4 sigma      99.99683%       -67.32 dB      +0.80 dB      PASS
+    Maximum     100.00000%       -67.31 dB      +0.79 dB      PASS
     --------------------------------------------------------------------
     
     --- Opt. single (any) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
@@ -5260,32 +5276,32 @@ if __name__ == "__main__":
       r_in  Diff-amp input resistor                 301 301            R1pct      1%       298       304             301
       r_fb  Diff-amp feedback resistor              50k 50k            R1pct      1%     49.5k     50.5k           50000
       c_fb  Diff-amp feedback cap (pole 1)        195pF 75pF+120pF     C0G1       1%     193pF   196.9pF        1.95e-10
-      ra    Sallen-Key R (both resistors)         12.1k 12.1k          R1pct      1%    11.98k    12.22k           12100
-      ca    Sallen-Key Ca (feedback cap)        1.668nF 68pF+1.6nF     C0G1       1%   1.651nF   1.685nF       1.668e-09
-      cb    Sallen-Key Cb (cap to ground)         590pF 200pF+390pF    C0G1       1%   584.1pF   595.9pF         5.9e-10
+      ra    Sallen-Key R (both resistors)         12.7k 12.7k          R1pct      1%    12.57k    12.83k           12700
+      ca    Sallen-Key Ca (feedback cap)        1.582nF 82pF+1.5nF     C0G1       1%   1.566nF   1.598nF       1.582e-09
+      cb    Sallen-Key Cb (cap to ground)         561pF 91pF+470pF     C0G1       1%   555.4pF   566.6pF        5.61e-10
       ----------------------------------------------------------------------------------------------------
     
     Opt. parallel (any) — Derived Quantities
-      signal gain (r_fb / (r_in + R_src)) : 153.82 V/V = 43.74 dB (R_src = 24.05 ohm)
-      AC-coupling HPF corner               : 48.96 Hz
+      signal gain (r_fb / (r_in + R_src)) : 143.67 V/V = 43.15 dB (R_src = 47.02 ohm)
+      AC-coupling HPF corner               : 45.73 Hz
       diff-amp feedback pole (pole 1)      : 16.324 kHz
-      Sallen-Key f0 / Q                    : 13.259 kHz / 0.8407
-      cascade -3 dB corner (nominal)       : 13.513 kHz | worst-corner fc_min: 12.953 kHz
-      Q over tolerance corners             : 0.8323 .. 0.8492 (allowed 0.6..0.85)
-      nominal alias / passband dev         : -67.66 dB (limit -66.52) / 0.188 dB (limit 0.5)
-      realistic OPA2320 (10 MHz GBW) alias  : -69.60 dB (bonus margin: +1.94 dB)
-        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.14 dB | Droop: 0.200 dB | fc_min: 12.95 kHz | Q: 0.832..0.849
-        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.19 dB | Droop: 0.200 dB | fc_min: 12.95 kHz | Q: 0.832..0.849
+      Sallen-Key f0 / Q                    : 13.302 kHz / 0.8396
+      cascade -3 dB corner (nominal)       : 13.417 kHz | worst-corner fc_min: 12.884 kHz
+      Q over tolerance corners             : 0.8313 .. 0.8481 (allowed 0.6..0.85)
+      nominal alias / passband dev         : -67.65 dB (limit -66.52) / 0.189 dB (limit 0.5)
+      realistic OPA2320 (10 MHz GBW) alias  : -69.47 dB (bonus margin: +1.82 dB)
+        [20m (2.2 nF Tayloe)] 128-Corner WC -> Alias: -67.13 dB | Droop: 0.201 dB | fc_min: 12.88 kHz | Q: 0.831..0.848
+        [40m (4.4 nF Tayloe = 2x)] 128-Corner WC -> Alias: -67.32 dB | Droop: 0.201 dB | fc_min: 12.88 kHz | Q: 0.831..0.848
     
     Opt. parallel (any) - alias rejection statistics
     --------------------------------------------------------------------
     Level         Quantile      Response       Margin   Verdict
-    Median       50.00000%       -67.66 dB      +1.14 dB      PASS
-    1 sigma      84.13450%       -67.57 dB      +1.05 dB      PASS
-    2 sigma      97.72500%       -67.48 dB      +0.96 dB      PASS
-    3 sigma      99.86500%       -67.40 dB      +0.88 dB      PASS
-    4 sigma      99.99683%       -67.32 dB      +0.80 dB      PASS
-    Maximum     100.00000%       -67.32 dB      +0.80 dB      PASS
+    Median       50.00000%       -67.65 dB      +1.13 dB      PASS
+    1 sigma      84.13450%       -67.56 dB      +1.04 dB      PASS
+    2 sigma      97.72500%       -67.47 dB      +0.95 dB      PASS
+    3 sigma      99.86500%       -67.39 dB      +0.87 dB      PASS
+    4 sigma      99.99683%       -67.31 dB      +0.79 dB      PASS
+    Maximum     100.00000%       -67.31 dB      +0.79 dB      PASS
     --------------------------------------------------------------------
     
     --- Opt. parallel (any) — Complete RX Chain UQ | Decoder Passband & AC-Coupling HPF UQ ---
@@ -5312,7 +5328,7 @@ if __name__ == "__main__":
 
     Figure Caption: Feasible E96 Sallen-Key resistor (RA) sweep for Opt. single (C0G), trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection.
     
-      Opt. parallel (C0G): 8 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+      Opt. parallel (C0G): 9 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
     
     --- Bandwidth vs Alias Rejection (Feasible E96 RA Values) — Opt. parallel (C0G) ---
 
@@ -5338,7 +5354,7 @@ if __name__ == "__main__":
 
     Figure Caption: Feasible E96 Sallen-Key resistor (RA) sweep for Opt. single (any), trading off worst-corner -3 dB cutoff frequency against worst-corner first-alias rejection.
     
-      Opt. parallel (any): 8 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
+      Opt. parallel (any): 6 feasible / 31 E96 values of ra in 6.8–14.0 kOhm
     
     --- Bandwidth vs Alias Rejection (Feasible E96 RA Values) — Opt. parallel (any) ---
 
@@ -5376,39 +5392,39 @@ if __name__ == "__main__":
     r_in Diff-amp input resistor                 301 [R1pct]         301 [R1pct]         301 [R1pct]         301 [R1pct]         301 [R1pct]         301 [R1pct]
     r_fb Diff-amp feedback resistor              50k [R1pct]         50k [R1pct]         50k [R1pct]         50k [R1pct]         50k [R1pct]         50k [R1pct]
     c_fb Diff-amp feedback cap (pole 1)          200pF [C0G]        200pF [C0G1]         200pF [C0G]    75pF+110pF [C0G]        180pF [C0G1]   75pF+120pF [C0G1]
-    ra Sallen-Key R (both resistors)           11.5k [R1pct]       11.5k [R1pct]       11.5k [R1pct]       12.4k [R1pct]       11.3k [R1pct]       12.1k [R1pct]
-    ca Sallen-Key Ca (feedback cap)              1.6nF [C0G]        1.6nF [C0G1]         1.6nF [C0G]   150pF+1.6nF [C0G]        1.8nF [C0G1]   68pF+1.6nF [C0G1]
-    cb Sallen-Key Cb (cap to ground)             750pF [C0G]        750pF [C0G1]         750pF [C0G]    68pF+620pF [C0G]        680pF [C0G1]  200pF+390pF [C0G1]
+    ra Sallen-Key R (both resistors)           11.5k [R1pct]       11.5k [R1pct]       11.5k [R1pct]       12.4k [R1pct]       11.3k [R1pct]       12.7k [R1pct]
+    ca Sallen-Key Ca (feedback cap)              1.6nF [C0G]        1.6nF [C0G1]         1.6nF [C0G]   150pF+1.6nF [C0G]        1.8nF [C0G2]   82pF+1.5nF [C0G1]
+    cb Sallen-Key Cb (cap to ground)             750pF [C0G]        750pF [C0G1]         750pF [C0G]    68pF+620pF [C0G]        680pF [C0G1]   91pF+470pF [C0G1]
     
     Performance (20m Base & 40m 2x Tayloe)
                                              Original design      Original, C0G1   Opt. single (C0G) Opt. parallel (C0G)   Opt. single (any) Opt. parallel (any)
     ------------------------------------------------------------------------------------------------------------------------------------------------------------
-    nominal fc [kHz]                                  11.643              11.643              11.643              12.027              13.093              13.513
-    worst-corner fc [kHz]                             10.558              11.079              10.558              11.058              12.545              12.953
-    worst-corner fc vs original                        +0.0%               +4.9%               +0.0%               +4.7%              +18.8%              +22.7%
-    nominal alias 20m [dB]                            -68.73              -68.73              -68.73              -69.39              -67.68              -67.66
-    worst-corner alias 20m [dB]                       -67.13              -68.20              -67.13              -67.79              -67.16              -67.14
-    worst-corner alias 40m (2x) [dB]                  -67.18              -68.25              -67.18              -67.84              -67.21              -67.19
-    alias margin 20m vs -66.52 dB                      +0.61               +1.68               +0.61               +1.27               +0.64               +0.62
-    worst-corner passband dev [dB]                     0.333               0.291               0.333               0.241               0.195               0.200
-    Q over corners                              0.695..0.768        0.723..0.738        0.695..0.768        0.759..0.838        0.805..0.822        0.832..0.849
+    nominal fc [kHz]                                  11.518              11.518              11.518              11.919              12.977              13.417
+    worst-corner fc [kHz]                             10.464              10.987              10.464              10.976              12.459              12.884
+    worst-corner fc vs original                        +0.0%               +5.0%               +0.0%               +4.9%              +19.1%              +23.1%
+    nominal alias 20m [dB]                            -68.77              -68.77              -68.77              -69.44              -67.73              -67.65
+    worst-corner alias 20m [dB]                       -67.18              -68.25              -67.18              -67.84              -67.12              -67.13
+    worst-corner alias 40m (2x) [dB]                  -67.37              -68.44              -67.37              -68.03              -67.31              -67.32
+    alias margin 20m vs -66.52 dB                      +0.66               +1.73               +0.66               +1.32               +0.60               +0.61
+    worst-corner passband dev [dB]                     0.333               0.290               0.333               0.241               0.198               0.201
+    Q over corners                              0.695..0.768        0.723..0.738        0.695..0.768        0.759..0.838        0.801..0.826        0.831..0.848
     ADC residual [LSB] (limit 0.5)                  1.46e-10            1.46e-10            1.46e-10            1.46e-10            1.46e-10            1.46e-10
-    signal gain [dB]                                    43.7                43.7                43.7                43.7                43.7                43.7
+    signal gain [dB]                                    43.1                43.1                43.1                43.1                43.1                43.1
     # parallel-built caps                                  0                   0                   0                   3                   0                   3
-    # C0G1 (1%) caps                                       0                   3                   0                   0                   3                   3
-    relative cap cost (model units)                     0.00                1.50                0.00                0.12                1.50                1.62
+    # C0G1 (1%) caps                                       0                   3                   0                   0                   2                   3
+    relative cap cost (model units)                     0.00                1.50                0.00                0.12                1.15                1.62
     verdict (20m+40m corners+settle)                    PASS                PASS                PASS                PASS                PASS                PASS
     
     PASSIVE RC2 COMPARISON (Same Chain, Corners, Pools & Settling)
                                               RC2 (C0G caps)     RC2 (C0G1 caps)
     ----------------------------------------------------------------------------
-    R1                                           374 [R1pct]         348 [R1pct]
+    R1                                           348 [R1pct]         324 [R1pct]
     R2                                         3.48k [R1pct]       3.16k [R1pct]
     C1                                           100nF [C0G]        100nF [C0G1]
     C2                                            12nF [C0G]         13nF [C0G1]
-    worst-corner alias [dB]                           -66.53              -66.52
-    worst-corner passband dev [dB]                     4.360               3.902
-    worst-corner fc [kHz]                              2.190               2.360
+    worst-corner alias [dB]                           -66.51              -66.54
+    worst-corner passband dev [dB]                     4.333               3.892
+    worst-corner fc [kHz]                              2.199               2.364
     ADC residual [LSB] (limit 0.5)                      2.15                1.91
     verdict                                       INFEASIBLE          INFEASIBLE
     
@@ -5650,6 +5666,6 @@ if __name__ == "__main__":
         * Original, C0G1        : c_fb=200pF [C0G1], ra=11.5k [R1pct], ca=1.6nF [C0G1], cb=750pF [C0G1]
         * Opt. single (C0G)     : c_fb=200pF [C0G], ra=11.5k [R1pct], ca=1.6nF [C0G], cb=750pF [C0G]
         * Opt. parallel (C0G)   : c_fb=75pF+110pF [C0G], ra=12.4k [R1pct], ca=150pF+1.6nF [C0G], cb=68pF+620pF [C0G]
-        * Opt. single (any)     : c_fb=180pF [C0G1], ra=11.3k [R1pct], ca=1.8nF [C0G1], cb=680pF [C0G1]
-        * Opt. parallel (any)   : c_fb=75pF+120pF [C0G1], ra=12.1k [R1pct], ca=68pF+1.6nF [C0G1], cb=200pF+390pF [C0G1]
+        * Opt. single (any)     : c_fb=180pF [C0G1], ra=11.3k [R1pct], ca=1.8nF [C0G2], cb=680pF [C0G1]
+        * Opt. parallel (any)   : c_fb=75pF+120pF [C0G1], ra=12.7k [R1pct], ca=82pF+1.5nF [C0G1], cb=91pF+470pF [C0G1]
 

@@ -2379,21 +2379,21 @@ def wrap_freq(f: np.ndarray | float, fs: float) -> np.ndarray:
 
 
 def rx_bpf_s21_zin(
-    f0: float, c_ser: float, l_shunt: float, zs: float, q_l: float
+    f0: float, c_ser: float, l_shunt: float, zs: float, zl: float, q_l: float
 ) -> tuple[float, float]:
     w = 2.0 * np.pi * f0
     zc = 1.0 / (1j * w * c_ser)
-    zl = w * l_shunt / q_l + 1j * w * l_shunt
-    yl = 1.0 / zl
+    zl_ind = w * l_shunt / q_l + 1j * w * l_shunt
+    yl = 1.0 / zl_ind
     a = 1.0 + zc * yl
     b = 2.0 * zc + zc**2 * yl
     c = yl
     d = 1.0 + zc * yl
     z_out = (d * zs + b) / (c * zs + a)
-    z_load = float(np.real(z_out))
-    denom = a * z_load + b + c * zs * z_load + d * zs
-    s21_db = float(10.0 * np.log10(4.0 * zs * z_load / np.abs(denom) ** 2 + 1e-18))
-    return (s21_db, z_load)
+    z_src_seen = float(np.abs(z_out))
+    denom = a * zl + b + c * zs * zl + d * zs
+    s21_db = float(10.0 * np.log10(4.0 * zs * zl / np.abs(denom) ** 2 + 1e-18))
+    return (s21_db, z_src_seen)
 
 
 # In[43]:
@@ -3765,11 +3765,27 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
                 q_l_20=60.0,
                 q_l_40=45.0,
             )
+    c_bpf20 = float(
+        LPF_CAP_POOL[
+            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F20 * ropt_pa)))
+        ]
+    )
+    l_bpf20 = float(
+        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - ropt_pa / (2.0 * np.pi * F20)))]
+    )
     s21_bpf20, z_bpf20 = rx_bpf_s21_zin(
-        F20, 1.34e-10, 1.97e-07, ropt_pa + R_TR_PAIR, 60.0
+        F20, c_bpf20, l_bpf20, ropt_pa + R_TR_PAIR, ropt_pa, 60.0
+    )
+    c_bpf40 = float(
+        LPF_CAP_POOL[
+            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F40 * ropt_pa)))
+        ]
+    )
+    l_bpf40 = float(
+        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - ropt_pa / (2.0 * np.pi * F40)))]
     )
     s21_bpf40, z_bpf40 = rx_bpf_s21_zin(
-        F40, 2.86e-10, 3.94e-07, ropt_pa + R_TR_PAIR, 45.0
+        F40, c_bpf40, l_bpf40, ropt_pa + R_TR_PAIR, ropt_pa, 45.0
     )
     print(
         f"RX BPF (C-L-C T): 20m S21={s21_bpf20:.2f} dB, Zout={z_bpf20:.2f} Ω | 40m S21={s21_bpf40:.2f} dB, Zout={z_bpf40:.2f} Ω"
@@ -3910,4 +3926,3 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
 
 if __name__ == "__main__":
     run_unified_transceiver()
-
