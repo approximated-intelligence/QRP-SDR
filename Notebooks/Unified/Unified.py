@@ -1515,18 +1515,22 @@ def solve_joint_lpf_mip(
     ):
         lo_arr = np.array(
             [
-                (fixed_inds[i] if fixed_inds is not None else ind_base.min())
-                if ind
-                else cap_base.min() + (TRIM_LPF_C1_MID if i == 0 else 0.0)
+                (
+                    (fixed_inds[i] if fixed_inds is not None else ind_base.min())
+                    if ind
+                    else cap_base.min() + (TRIM_LPF_C1_MID if i == 0 else 0.0)
+                )
                 for i, ind in enumerate(is_ind)
             ]
         )
         hi_arr = np.array(
             [
-                (fixed_inds[i] if fixed_inds is not None else ind_base.max())
-                if ind
-                else max_caps_per_node * cap_base.max()
-                + (TRIM_LPF_C1_MID if i == 0 else 0.0)
+                (
+                    (fixed_inds[i] if fixed_inds is not None else ind_base.max())
+                    if ind
+                    else max_caps_per_node * cap_base.max()
+                    + (TRIM_LPF_C1_MID if i == 0 else 0.0)
+                )
                 for i, ind in enumerate(is_ind)
             ]
         )
@@ -1544,9 +1548,11 @@ def solve_joint_lpf_mip(
         c_pool = np.array(c_cands)
         c1_pool = c_pool + TRIM_LPF_C1_MID
         c1_lbls = [
-            f"{lbl}+trim({fmt_eng(TRIM_LPF_C1_MID, 'F')})"
-            if TRIM_LPF_C1_MID > 0
-            else lbl
+            (
+                f"{lbl}+trim({fmt_eng(TRIM_LPF_C1_MID, 'F')})"
+                if TRIM_LPF_C1_MID > 0
+                else lbl
+            )
             for lbl in c_lbls
         ]
 
@@ -2176,8 +2182,8 @@ def plot_joint_lpf_uq(
     fcc_limit: float = -43.0,
     q_l_20: float = 60.0,
     q_l_40: float = 45.0,
-    cap_cls: str = "C0G2",
-    ind_cls: str = "C0G2",
+    cap_cls: str = "C0G",
+    ind_cls: str = "L2pct",
     n_runs: int = 2000,
 ) -> None:
     rng = np.random.default_rng(42)
@@ -3497,6 +3503,173 @@ def print_consolidated_bom_summary(
 # In[72]:
 
 
+def inspect_lpf_shortlist(
+    lpf_combined_results: dict[str, dict],
+    zs_20: float,
+    zs_40: float,
+    harm_dbc: tuple[float, ...],
+    fcc_limit: float = -43.0,
+    bnetza_limit: float = -40.0,
+    n_runs: int = 5000,
+) -> None:
+    """Closer inspection of shortlisted DBL_LC conservative candidates at +-2% vs +-5%C/2%L tolerances."""
+    section(
+        "2B. CLOSER INSPECTION — SHORTLIST CANDIDATES (JA2GQP_MR_1C vs 4Element_1R_1C, +-2% vs +-5%C/2%L)"
+    )
+    shortlist = [
+        ("DBL_LC_conservative_JA2GQP_MR_1C", "JA2GQP_MR_1C (Default, 2R)", "#059669"),
+        (
+            "DBL_LC_conservative_4Element_1R_1C",
+            "4Element_1R_1C (1-Reel Alt)",
+            "#d97706",
+        ),
+    ]
+    mc5_stats: dict[tuple[str, str], tuple[float, float]] = {}
+    rng = np.random.default_rng(42)
+    for band_title, f0, x_key, zs_b, ql_b in (
+        (f"Shortlist 20m (14.175 MHz, {zs_20:.2f}Ω -> 50Ω)", F20, "x20", zs_20, 60.0),
+        (f"Shortlist 40m (7.10 MHz, {zs_40:.2f}Ω -> 50Ω)", F40, "x40", zs_40, 45.0),
+    ):
+        freqs = np.linspace(0.7 * f0, 5.5 * f0, 1800)
+        f_mhz = freqs / 1000000.0
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 4.8))
+        for key, label, col in shortlist:
+            item = lpf_combined_results.get(key)
+            if item is None:
+                continue
+            topo = item["topo"]
+            x_arr = np.asarray(item[x_key], dtype=float)
+            for tol_lbl, c_cls, l_cls, ls, alpha in (
+                ("+-2%", "C0G2", "L2pct", "-", 0.22),
+                ("+-5%C/2%L", "C0G", "L2pct", "--", 0.12),
+            ):
+                tols = np.array(
+                    [
+                        tol(l_cls) if ind else tol(c_cls)
+                        for ind in TOPO_SPECS[topo]["is_ind"]
+                    ]
+                )
+                x_mc = x_arr[None, :] * rng.uniform(
+                    1.0 - tols[None, :], 1.0 + tols[None, :], (n_runs, len(x_arr))
+                )
+                s21, s11 = eval_abcd_vec(
+                    topo,
+                    x_mc,
+                    freqs,
+                    zs=zs_b,
+                    zl=50.0,
+                    q_l=ql_b,
+                    parasitic="conservative",
+                )
+                p5_21, p50_21, p95_21 = np.percentile(s21, (5, 50, 95), axis=0)
+                p5_11, p50_11, p95_11 = np.percentile(s11, (5, 50, 95), axis=0)
+                ax1.fill_between(f_mhz, p5_21, p95_21, alpha=alpha, color=col)
+                ax1.plot(
+                    f_mhz,
+                    p50_21,
+                    color=col,
+                    ls=ls,
+                    lw=1.8,
+                    label=f"{label} ({tol_lbl})",
+                )
+                ax2.fill_between(f_mhz, p5_11, p95_11, alpha=alpha, color=col)
+                ax2.plot(
+                    f_mhz,
+                    p50_11,
+                    color=col,
+                    ls=ls,
+                    lw=1.8,
+                    label=f"{label} ({tol_lbl})",
+                )
+                if tol_lbl == "+-5%C/2%L":
+                    h_arr = np.array(
+                        [f0] + [(k + 2) * f0 for k in range(len(harm_dbc))], dtype=float
+                    )
+                    s21_h, s11_h = eval_abcd_vec(
+                        topo,
+                        x_mc,
+                        h_arr,
+                        zs=zs_b,
+                        zl=50.0,
+                        q_l=ql_b,
+                        parasitic="conservative",
+                    )
+                    margins = fcc_limit - (np.asarray(harm_dbc)[None, :] + s21_h[:, 1:])
+                    mc5_stats[key, x_key] = (
+                        float(np.max(s11_h[:, 0])),
+                        float(np.min(margins)),
+                    )
+        harm_freqs = [k * f0 / 1000000.0 for k in range(2, 2 + len(harm_dbc))]
+        ax1.scatter(
+            harm_freqs,
+            [fcc_limit - hl for hl in harm_dbc],
+            color="#dc2626",
+            marker="v",
+            s=80,
+            zorder=6,
+            label="FCC -43 dBc",
+        )
+        ax1.scatter(
+            harm_freqs,
+            [bnetza_limit - hl for hl in harm_dbc],
+            color="#7c3aed",
+            marker="^",
+            s=75,
+            zorder=6,
+            label="BNetzA -40 dBc",
+        )
+        ax1.set(
+            xlim=(0.7 * f0 / 1000000.0, 5.5 * f0 / 1000000.0),
+            ylim=(-85, 3),
+            xlabel="Frequency (MHz)",
+            ylabel="S21 (dB)",
+        )
+        ax1.legend(loc="lower left", fontsize=7.5)
+        ax1.grid(alpha=0.3)
+        ax2.axhline(-20.0, color="red", ls="--", lw=1.2, label="S11 Target (-20 dB)")
+        ax2.set(
+            xlim=(0.95 * f0 / 1000000.0, 1.05 * f0 / 1000000.0),
+            ylim=(-55, 0),
+            xlabel="Frequency (MHz)",
+            ylabel="S11 (dB)",
+        )
+        ax2.legend(loc="lower right", fontsize=7.5)
+        ax2.grid(alpha=0.3)
+        plt.tight_layout()
+        print_title(f"{band_title} — Conservative (2.8 nH) +-2% vs +-5%C/2%L MC")
+        plt.show()
+    rows = []
+    shift = bnetza_limit - fcc_limit
+    for key, label, _ in shortlist:
+        item = lpf_combined_results.get(key)
+        if item is None:
+            continue
+        for band_lbl, x_k, m_key, mc2_key in (
+            ("20m (14.175 MHz)", "x20", "metrics_20", "mc_20"),
+            ("40m (7.10 MHz)", "x40", "metrics_40", "mc_40"),
+        ):
+            s21_n, s11_n, _, _, m_fcc_n = item[m_key]
+            s11_2, _, m_fcc_2 = item[mc2_key]
+            s11_5, m_fcc_5 = mc5_stats[key, x_k]
+            rows.append(
+                {
+                    "Candidate": label,
+                    "Band": band_lbl,
+                    "Nom S11 (dB)": round(s11_n, 2),
+                    "Nom S21 (dB)": round(s21_n, 3),
+                    "Nom FCC / BNetzA": f"+{m_fcc_n:.1f} / +{m_fcc_n + shift:.1f} dB",
+                    "+-2% S11 WC": round(s11_2, 2),
+                    "+-2% FCC / BNetzA": f"+{m_fcc_2:.1f} / +{m_fcc_2 + shift:.1f} dB",
+                    "+-5%C/2%L S11 WC": round(s11_5, 2),
+                    "+-5%C/2%L FCC / BNetzA": f"+{m_fcc_5:.1f} / +{m_fcc_5 + shift:.1f} dB",
+                }
+            )
+    print(pd.DataFrame(rows).to_string(index=False))
+
+
+# In[73]:
+
+
 def run_unified_transceiver(pa_tag: str = "T1") -> None:
     section("1. CLASS-E EPC2037 GaN PA (BASELINE + ZVS OPTIMIZATION T1 & T2)")
     vdd, pout, f_pa = (PA_SPEC["VDD"], PA_SPEC["POUT_TARGET"], PA_SPEC["F0"])
@@ -3685,12 +3858,11 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
         ("OPT_LC", "MILP Optimierung C + L frei auf 40m"),
         ("OPT_C", "MILP Optimierung nur C frei auf 40m (L fest)"),
     ]
-    lpf_modes = [
-        ("1R_1C", 1, 1),
-        ("1R_2C", 1, 2),
-        ("MR_1C", None, 1),
-        ("MR_2C", None, 2),
-    ]
+    lpf_modes_by_topo = {
+        "JA2GQP": [("MR_1C", None, 1), ("MR_2C", None, 2)],
+        "LMatch_WB2CBA": [("MR_1C", None, 1), ("MR_2C", None, 2)],
+        "4Element": [("1R_1C", 1, 1), ("1R_2C", 1, 2)],
+    }
     ropt_20 = ropt_pa
     ropt_40 = ropt_pa
     lpf_combined_results: dict[str, dict] = {}
@@ -3703,7 +3875,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
                 f"2. TX MATCH+LPF [{c_code}: {c_desc}] — {LPF_PARASITICS[parasitic]['label']} ({ropt_20:.2f}Ω -> 50Ω)"
             )
             for topo in ["JA2GQP", "4Element", "LMatch_WB2CBA"]:
-                for tag, m_reels, m_caps in lpf_modes:
+                for tag, m_reels, m_caps in lpf_modes_by_topo[topo]:
                     res = solve_joint_lpf_mip(
                         topo,
                         f20=F20,
@@ -3765,6 +3937,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
                 q_l_20=60.0,
                 q_l_40=45.0,
             )
+    inspect_lpf_shortlist(lpf_combined_results, ropt_20, ropt_40, pa_harm_wc)
     c_bpf20 = float(
         LPF_CAP_POOL[
             np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F20 * ropt_pa)))
@@ -3921,8 +4094,9 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
     )
 
 
-# In[73]:
+# In[74]:
 
 
 if __name__ == "__main__":
     run_unified_transceiver()
+
