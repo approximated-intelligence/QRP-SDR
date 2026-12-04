@@ -25,6 +25,7 @@ Assumption:
   (C_2, L_2), not by the filter's harmonic impedance. This is the standard
   Class-E design approximation.
 """
+
 import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq, differential_evolution

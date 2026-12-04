@@ -8,6 +8,7 @@ Changes vs v7:
 - VSWR column added to the table
 - f0 marked with vertical line on the S11 zoom
 """
+
 import math
 import warnings
 

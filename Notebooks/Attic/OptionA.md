@@ -16,6 +16,7 @@ Outputs per band:
   - Overall PA efficiency = eta_ClassE * 10^(S21(f0)/10)
   - Trimmer allocation
 """
+
 import numpy as np
 from scipy.optimize import differential_evolution
 
