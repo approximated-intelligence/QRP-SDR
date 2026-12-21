@@ -1,2 +1,5 @@
 uv.lock
 .ipynb_checkpoints
+generated_*
+third_party
+freerouting-*

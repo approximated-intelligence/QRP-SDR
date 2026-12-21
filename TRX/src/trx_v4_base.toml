@@ -1,0 +1,1013 @@
+schema_version = "2.0"
+
+[project]
+name = "TRX_V4"
+docs = ["src/HandoverV40N.md"]
+banned_refs = ["U1", "U2", "U5", "J1", "J5", "X1", "UM3501", "CP2102N", "PE4259"]
+banned_nets = ["3V1_RAIL", "VBUS_IN", "PA_GATE", "PA_DRAIN", "TANK_OUT", "BLE_VCC", "FB_UM3501"]
+cpl_file = "CPL_V4.csv"
+upload_template = "src/UPLOAD_HOWTO.md.tpl"
+pinout_aliases = {3V1 = ["RAIL", "3V1"], DIO = ["SWDIO"], RST = ["NRST"]}
+
+[board]
+width_mm = 85.6
+height_mm = 54.0
+origin_mm = [9.7, 10.0]
+pour_nets = ["GND", "RAIL", "VBUS_PROT", "VPA"]
+grid_mm = 0.5
+
+[board.fab_rules]
+min_track_mm = 0.09
+min_clearance_mm = 0.09
+min_via_dia_mm = 0.4
+min_via_drill_mm = 0.2
+min_annular_mm = 0.09
+edge_clearance_mm = 0.25
+hole_clearance_mm = 0.15
+hole_to_hole_mm = 0.2
+
+[board.layer]
+"F.Cu" = {order = 1, type = "signal", copper_mm = 0.035}
+diel_1 = {order = 2, dielectric_mm = 0.21, er = 4.4}
+"In1.Cu" = {order = 3, type = "plane", net = "GND", copper_mm = 0.0175}
+diel_2 = {order = 4, dielectric_mm = 1.06, er = 4.4}
+"In2.Cu" = {order = 5, type = "plane", net = "RAIL", copper_mm = 0.0175}
+diel_3 = {order = 6, dielectric_mm = 0.21, er = 4.4}
+"B.Cu" = {order = 7, type = "signal", copper_mm = 0.035}
+
+[parts]
+MH1 = {value = "M3", footprint = "MountingHole:MountingHole_3.2mm_M3", lcsc = "", dnp = true}
+MH2 = {value = "M3", footprint = "MountingHole:MountingHole_3.2mm_M3", lcsc = "", dnp = true}
+MH3 = {value = "M3", footprint = "MountingHole:MountingHole_3.2mm_M3", lcsc = "", dnp = true}
+MH4 = {value = "M3", footprint = "MountingHole:MountingHole_3.2mm_M3", lcsc = "", dnp = true}
+U_MCU1 = {value = "STM32U375CEU6", footprint = "Package_DFN_QFN:QFN-48-1EP_7x7mm_P0.5mm_EP5.6x5.6mm", lcsc = "C45338530"}
+U_PLL1 = {value = "MS5351M", footprint = "Package_SO:MSOP-10_3x3mm_P0.5mm", lcsc = "C1509083"}
+U_BLE1 = {value = "BLE2U-C-ANT", footprint = "Custom:BLE2U-C-ANT_13.5x9.5mm", lcsc = "C9900146207"}
+U_TAYLOE1 = {value = "74CBTLV3253PGG", footprint = "Package_SO:TSSOP-16_4.4x5mm_P0.65mm", lcsc = "C1547146"}
+U_PA1 = {value = "EPC2037", footprint = "Custom:EPC2037_BGA4_0.9x0.9mm_P0.4mm", lcsc = "C5362207"}
+U_BUCK_ENV1 = {value = "TLV62569DBVR", footprint = "Package_TO_SOT_SMD:SOT-23-5", lcsc = "C141836"}
+U_BUCK_3V1 = {value = "SY8088AAC", footprint = "Package_TO_SOT_SMD:SOT-23-5", lcsc = "C79313"}
+U_AUD_AMP1 = {value = "TS922", footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", lcsc = "C93687"}
+U_OCP_CMP1 = {value = "TLV3201AIDBVR", footprint = "Package_TO_SOT_SMD:SOT-23-5", lcsc = "C105188"}
+U_MIC1 = {value = "MD-LRA371-H20", footprint = "Custom:LGA-5_MD-LRA371-H20", lcsc = "C50275770"}
+U_EFUSE1 = {value = "TPS259535DSGT", footprint = "Package_SON:Texas_DSG0008A_WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm_ThermalVias", lcsc = "C2155672"}
+U_TR_INV1 = {value = "74LVC1G04", footprint = "Package_TO_SOT_SMD:SOT-353_SC-70-5", lcsc = "C56153388"}
+U_AA_OPAMP1 = {value = "OPA2320AIDR", footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", lcsc = "C2863402"}
+U_GATE_DRV1 = {value = "SN74AHCT1G125DCKR", footprint = "Package_TO_SOT_SMD:SOT-353_SC-70-5", lcsc = "C350557"}
+U_USB_MUX1 = {value = "TS3USB221", footprint = "Package_SON:USON-10_2.5x1.0mm_P0.5mm", lcsc = "C128396"}
+X_PLL1 = {value = "25MHz TCXO +-2ppm 3.3V (TC80E-25.000-DTAKA)", footprint = "Oscillator:Oscillator_SMD_SeikoEpson_SG8002CE-4Pin_3.2x2.5mm", lcsc = "C3003285"}
+C_TCXO1 = {value = "100nF (TCXO AC-couple to U_PLL1 XA)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_TCXO_VDD1 = {value = "100nF (TCXO VDD decoupling)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+J_USB1 = {value = "USB-C 16-pin (same V1/V4)", footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12", lcsc = "C19189138", category = "USB"}
+J_TRRS1 = {value = "CUI SJ-43516-SMT-TR (TRRS)", footprint = "Custom:Jack_3.5mm_CUI_SJ-43516-SMT", lcsc = "C4992780", category = "AUDIO"}
+J_SWD1 = {value = "SWD 2x5 1.27mm Cortex-M", footprint = "Connector_PinHeader_1.27mm:PinHeader_2x05_P1.27mm_Vertical_SMD", lcsc = "C2935458", category = "HEADER"}
+J_UART1 = {value = "Debug UART 1x3 2.54mm header", footprint = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical", lcsc = "C49257", category = "HEADER"}
+J_ANT1 = {value = "U.FL-R-SMT-1(01)", footprint = "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical", lcsc = "C88374", category = "COAXIAL"}
+J_UI1 = {value = "Encoder 6-pin 2.54mm header", footprint = "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical", lcsc = "C37208", category = "HEADER"}
+J_KEY1 = {value = "CUI SJ-43516-SMT-TR (CW Key, TRS/TRRS)", footprint = "Custom:Jack_3.5mm_CUI_SJ-43516-SMT", lcsc = "C4992780", category = "AUDIO"}
+J_OLED1 = {value = "OLED I2C 1x4 2.54mm header (GND,3V1,SDA,SCL)", footprint = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", lcsc = "C2691448", category = "HEADER"}
+Y_SPK1 = {value = "Speaker 32Ω", footprint = "Custom:Speaker_SMD_15x6mm_HDR-150632RA-13P", lcsc = "C22375255"}
+L_ENV1 = {value = "2.2uH >=1A <=50mR", footprint = "Inductor_SMD:L_0603_1608Metric", lcsc = "C394950"}
+L_3V1 = {value = "10uH Isat>=2A DCR<=70mR", footprint = "Inductor_SMD:L_6.3x6.3_H3", lcsc = "C1035"}
+L_FB1 = {value = "50-100R @100MHz", footprint = "Inductor_SMD:L_0603_1608Metric", lcsc = "C107332"}
+D_VBUS_TVS1 = {value = "SMAJ15A", footprint = "Diode_SMD:D_SMA", lcsc = "C19077535", spice_model = "D_SMAJ15A"}
+D_CC_ESD1 = {value = "USBLC6-2SC6", footprint = "Package_TO_SOT_SMD:SOT-23-6", lcsc = "C7519" }
+D_USB_ESD1 = {value = "AOZ8804ADI (D+/D-)", footprint = "Package_SON:USON-10_2.5x1.0mm_P0.5mm", lcsc = "C21713871" }
+D_ANT1 = {value = "SMAJ15A (antenna TVS)", footprint = "Diode_SMD:D_SMA", lcsc = "C19077535", spice_model = "D_SMAJ15A"}
+C_DC1 = {value = "10nF C0G", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C97928"}
+Q_TX1 = {value = "IRLML6344", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C53550"}
+Q_TX2 = {value = "IRLML6344", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C53550"}
+Q_RX1 = {value = "IRLML6344", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C53550"}
+Q_RX2 = {value = "IRLML6344", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C53550"}
+Q_KILL1 = {value = "2N7002", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C8545"}
+D_DD1 = {value = "BAT54", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_I1 = {value = "BAT54 (I high-side)", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_Q1 = {value = "BAT54 (Q high-side)", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_RX1 = {value = "BAT54", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_RX2 = {value = "BAT54", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_UART1 = {value = "BAT54 (UART wired-AND)", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_G_TX1 = {value = "BAT54 (TX gate fast turn-off)", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_G_RX1 = {value = "BAT54 (RX gate fast turn-off)", footprint = "Package_TO_SOT_SMD:SOT-23", lcsc = "C37704", spice_model = "D_BAT54"}
+D_LED_PWR1 = {value = "Green 0805", footprint = "LED_SMD:LED_0805_2012Metric", lcsc = "C2297", spice_model = "D_LED"}
+D_LED_TX1 = {value = "Red 0805", footprint = "LED_SMD:LED_0805_2012Metric", lcsc = "C84256", spice_model = "D_LED"}
+D_LED_RX1 = {value = "Green 0805", footprint = "LED_SMD:LED_0805_2012Metric", lcsc = "C2297", spice_model = "D_LED"}
+C_TAY_I1 = {value = "2.2nF C0G ±1% (20m) / 2x 2.2nF (40m)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C28260"}
+C_TAY_I2 = {value = "2.2nF C0G ±1% (20m) / 2x 2.2nF (40m)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C28260"}
+C_TAY_Q1 = {value = "2.2nF C0G ±1% (20m) / 2x 2.2nF (40m)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C28260"}
+C_TAY_Q2 = {value = "2.2nF C0G ±1% (20m) / 2x 2.2nF (40m)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C28260"}
+C_AC_I1 = {value = "10uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_AC_I2 = {value = "10uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_AC_Q1 = {value = "10uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_AC_Q2 = {value = "10uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+R_AA_I1 = {value = "301R 1% (diff r_in)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C453634"}
+R_AA_I2 = {value = "11.3k 1% (Sallen-Key ra1)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C189473"}
+R_AA_I3 = {value = "301R 1% (diff neg r_in)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C453634"}
+R_AA_I4 = {value = "50k 1% (diff r_fb)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C166559"}
+R_AA_I5 = {value = "11.3k 1% (Sallen-Key ra2)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C189473"}
+R_AA_I6 = {value = "100R 1% (ADC R_kick)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25076"}
+R_AA_Q1 = {value = "301R 1% (diff r_in)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C453634"}
+R_AA_Q2 = {value = "11.3k 1% (Sallen-Key ra1)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C189473"}
+R_AA_Q3 = {value = "301R 1% (diff neg r_in)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C453634"}
+R_AA_Q4 = {value = "50k 1% (diff r_fb)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C166559"}
+R_AA_Q5 = {value = "11.3k 1% (Sallen-Key ra2)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C189473"}
+R_AA_Q6 = {value = "100R 1% (ADC R_kick)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25076"}
+C_AA_I1 = {value = "1.8nF C0G 2% (Sallen-Key ca)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C385028"}
+C_AA_I2 = {value = "680pF C0G 1% (Sallen-Key cb)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C307451"}
+C_AA_I3 = {value = "180pF C0G 1% (diff c_fb)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C106999"}
+C_AA_I4 = {value = "1nF C0G 5% (ADC C_kick)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C883557"}
+C_AA_Q1 = {value = "1.8nF C0G 2% (Sallen-Key ca)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C385028"}
+C_AA_Q2 = {value = "680pF C0G 1% (Sallen-Key cb)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C307451"}
+C_AA_Q3 = {value = "180pF C0G 1% (diff c_fb)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C106999"}
+C_AA_Q4 = {value = "1nF C0G 5% (ADC C_kick)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C883557"}
+R_VREF1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+R_VREF2 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+C_VREF1 = {value = "10uF", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C19702"}
+R_BIAS_I1 = {value = "1M", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C26083"}
+R_BIAS_Q1 = {value = "1M", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C26083"}
+R_CC1 = {value = "5.1k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25905"}
+R_CC2 = {value = "5.1k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25905"}
+R_PD_TR1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+R_G_TX1 = {value = "100R (gate turn-on RC)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25076"}
+R_G_RX1 = {value = "100R (gate turn-on RC)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25076"}
+R_G_PA1 = {value = "10R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25077"}
+L_GD_VCC1 = {value = "2.2uH (5V gate-driver supply LC filter)", footprint = "Inductor_SMD:L_0603_1608Metric", lcsc = "C394950"}
+L_PLL_VDD1 = {value = "10uH (3.1V PLL supply LC filter)", footprint = "Inductor_SMD:L_0603_1608Metric", lcsc = "C1035"}
+R_PENV1 = {value = "1k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+C_PENV1 = {value = "100nF", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+R_ENV1 = {value = "64.9k 1%", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C416566"}
+R_FB_TOP1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+R_FB_BOT1 = {value = "18.2k 1%", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C2998079"}
+R_AUD1 = {value = "10k (audio RC stage 1)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25744"}
+R_AUD2 = {value = "10k (audio RC stage 2)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25744"}
+C_AUD_P1 = {value = "2.2nF C0G (audio RC stage 1)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C2987940"}
+C_AUD_P2 = {value = "2.2nF C0G (audio RC stage 2)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C2987940"}
+R_FB_3V1_TOP1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+R_FB_3V1_BOT1 = {value = "24k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25769"}
+R_AUD_L1 = {value = "4.7R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C2906942"}
+R_AUD_R1 = {value = "4.7R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C2906942"}
+C_AUD_L1 = {value = "100uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_AUD_R1 = {value = "100uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+R_OCP1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+R_OCP2 = {value = "1k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+R_DD1 = {value = "10k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25744"}
+R_DA1 = {value = "1k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+R_BIAS_MIC1 = {value = "2.2k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25879"}
+R_PWR1 = {value = "510R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25123"}
+R_TX1 = {value = "680R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C137948"}
+R_RX1 = {value = "510R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25123"}
+R_SHUNT1 = {value = "50mΩ 1% (OCP)", footprint = "Resistor_SMD:R_2512_6332Metric", lcsc = "C346860"}
+R_PU_SCL1 = {value = "4.7k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25900"}
+R_PU_SDA1 = {value = "4.7k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25900"}
+R_OL1 = {value = "4.7k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25900"}
+R_OL2 = {value = "4.7k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25900"}
+R_BOOT0 = {value = "10k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25744"}
+R_SEL_SERIES1 = {value = "1k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+R_BLE_UART1 = {value = "1k (UART contention limit)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+R_BLE_UART2 = {value = "0R", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C17168"}
+R_ILIM1 = {value = "9.53k 1% (U_EFUSE1 limit)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C966714"}
+R_UV1 = {value = "1M 1% (U_EFUSE1 UVLO top)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C26083"}
+R_UV2 = {value = "383k 1% (U_EFUSE1 UVLO bot)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C45993"}
+C_DVDT1 = {value = "10nF (U_EFUSE1 dVdt)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C15195"}
+C_MIC_CPL1 = {value = "1uF", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C52923"}
+C_PA_BULK1 = {value = "10uF", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_PA_HF1 = {value = "100nF", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_MCU1 = {value = "100nF (U_MCU1 VDD)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_MCU2 = {value = "100nF (U_MCU1 VDD)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_MCU3 = {value = "100nF (U_MCU1 VDDA)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_MCUB1 = {value = "10uF (U_MCU1 bulk)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C19702"}
+C_PLL1 = {value = "100nF (U_PLL1 VDD)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_PLLB1 = {value = "10uF (U_PLL1 bulk)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C19702"}
+C_BLE1 = {value = "100nF (U_BLE1 VCC)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_BLEB1 = {value = "10uF (U_BLE1 bulk)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C19702"}
+C_TAY1 = {value = "100nF (U_TAYLOE1 VCC)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_TAYB1 = {value = "1uF (U_TAYLOE1 bulk)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C15849"}
+C_AUD1 = {value = "100nF (U_AUD_AMP1 V+)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_AUDB1 = {value = "1uF (U_AUD_AMP1 bulk)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C15849"}
+C_OPA1 = {value = "100nF (U_AA_OPAMP1 VDD)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_OPAB1 = {value = "1uF (U_AA_OPAMP1 bulk)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C15849"}
+C_CMP1 = {value = "100nF (U_OCP_CMP1 V+)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_MEM1 = {value = "100nF (U_MIC1 VDD)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_GD1 = {value = "100nF (U_GATE_DRV1 VCC (5V))", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_GD2 = {value = "10uF (U_GATE_DRV1 bulk (5V))", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C19702"}
+C_INV1 = {value = "100nF (U_TR_INV1 VCC)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_VBUS1 = {value = "100nF (VBUS_PROT)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_VBUS2 = {value = "10uF (VBUS_PROT bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_5V1 = {value = "100nF (VBUS_PROT L_gd_vcc1 in)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_5V2 = {value = "10uF (VBUS_PROT L_gd_vcc1 bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_3V1_A1 = {value = "100nF (RAIL near U_MCU1)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_3V1_AB1 = {value = "10uF (RAIL bulk near U_MCU1)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_3V1_B1 = {value = "100nF (RAIL near U_BUCK_3V1)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_3V1_BB1 = {value = "10uF (RAIL bulk near U_BUCK_3V1)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_3V1_C1 = {value = "100nF (RAIL near U_PLL1)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_3V1_CB1 = {value = "10uF (RAIL bulk near U_PLL1)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_LBIN1 = {value = "100nF (U_BUCK_3V1 VIN)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_LBINB1 = {value = "10uF (U_BUCK_3V1 VIN bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_LBOU1 = {value = "100nF (U_BUCK_3V1 VOUT)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_LBOUB1 = {value = "10uF (U_BUCK_3V1 VOUT bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_ENIN1 = {value = "100nF (U_BUCK_ENV1 VIN)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_ENINB1 = {value = "10uF (U_BUCK_ENV1 VIN bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_ENOU1 = {value = "100nF (U_BUCK_ENV1 VOUT)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_ENOUB1 = {value = "10uF (U_BUCK_ENV1 VOUT bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_PA_D1 = {value = "100nF (PA drain)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_PA_DB1 = {value = "10uF (PA drain bulk)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C15850"}
+C_RX_BPF1 = {value = "100nF (RX BPF clamp)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_OCP1 = {value = "100nF (TLV3201 decoupling)", footprint = "Capacitor_SMD:C_0402_1005Metric", lcsc = "C1525"}
+C_LPF_S1 = {value = "27pF C0G (JA2GQP C1)", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C696897"}
+C_LPF_P1 = {value = "5-30pF trimmer (JA2GQP C1 trim)", footprint = "Capacitor_SMD:C_Trimmer_Murata_TZC3", lcsc = "C2988749", spice_value = "18p"}
+L_LPF_S2 = {value = "68nH (JA2GQP L1)", footprint = "Inductor_SMD:L_1812_4532Metric", lcsc = "C22416540"}
+C_LPF_P2 = {value = "430pF C0G (JA2GQP C2)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C3899545"}
+C_LPF_S3 = {value = "910pF C0G (JA2GQP C3)", footprint = "Capacitor_SMD:C_0603_1608Metric", lcsc = "C3037659"}
+L_LPF_S4 = {value = "270nH (JA2GQP L2)", footprint = "Inductor_SMD:L_1812_4532Metric", lcsc = "C52259871"}
+C_LPF_P4 = {value = "47pF C0G (JA2GQP C4)", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C50338575"}
+C_LPF_S5 = {value = "360pF C0G (JA2GQP C5)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C327150"}
+C_BPF1 = {value = "1.5nF C0G (20m) / 3.0nF (40m)", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C42371689"}
+L_BPF1 = {value = "82nH (20m) / 180nH (40m)", footprint = "Inductor_SMD:L_1812_4532Metric", lcsc = "C19191668"}
+C_BPF2 = {value = "1.5nF C0G (20m) / 3.0nF (40m)", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C42371689"}
+C_TANK_EXT1 = {value = "240pF C0G (20m) / +270pF (40m)", footprint = "Capacitor_SMD:C_0805_2012Metric", lcsc = "C520005"}
+C_TANK_TRIM1 = {value = "5-30pF trimmer", footprint = "Capacitor_SMD:C_Trimmer_Murata_TZC3", lcsc = "C2988749", spice_value = "18p"}
+C_BLK1 = {value = "10nF C0G DC block", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C97928"}
+L_MATCH1 = {value = "150nH (20m) / +150nH (40m)", footprint = "Inductor_SMD:L_1812_4532Metric", lcsc = "C49241325"}
+L_MATCH2 = {value = "220nH (20m) / +220nH (40m)", footprint = "Inductor_SMD:L_1812_4532Metric", lcsc = "C52259870"}
+C_MATCH1 = {value = "560pF C0G (20m) / +510pF (40m)", footprint = "Capacitor_SMD:C_1206_3216Metric", lcsc = "C17338043"}
+L_CHOKE1 = {value = "10uH RF choke", footprint = "Inductor_SMD:L_1812_4532Metric", lcsc = "C2928632"}
+TP_BOOT0 = {value = "BOOT0", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_FLT1 = {value = "U12_FLT", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+PAD_DIT1 = {value = "Cap-Touch Copper Paddle DIT (11x9.5mm)", footprint = "Custom:CapTouch_Pad_11x9.5mm", lcsc = "", dnp = true}
+PAD_DAH1 = {value = "Cap-Touch Copper Paddle DAH (11x9.5mm)", footprint = "Custom:CapTouch_Pad_11x9.5mm", lcsc = "", dnp = true}
+R_KEY_DIT1 = {value = "1k 5% (J_KEY1 tip isolation)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+R_KEY_DAH1 = {value = "1k 5% (J_KEY1 ring isolation)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C11702"}
+R_KEY_DET1 = {value = "100k (J_KEY1.SW plug-detect pull-up)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+PAD_KEY1 = {value = "Cap-Touch Straight Key / Select Pad (11x9.5mm)", footprint = "Custom:CapTouch_Pad_11x9.5mm", lcsc = "", dnp = true}
+R_AUD_BL1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+R_AUD_BR1 = {value = "100k", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C25741"}
+TP_GND1 = {value = "GND", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_RAIL1 = {value = "RAIL", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_VPA1 = {value = "VPA", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_VREF1 = {value = "VREF", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_CLK2_1 = {value = "CLK2_PLL", footprint = "Custom:TestPoint_Inline_0.9x1.1mm", lcsc = ""}
+TP_GATE1 = {value = "GATE_5V", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_I_OUT1 = {value = "N_I_OUT", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_Q_OUT1 = {value = "N_Q_OUT", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_LO_I1 = {value = "T_S0", footprint = "Custom:TestPoint_Inline_0.9x1.1mm", lcsc = ""}
+TP_LO_Q1 = {value = "T_S1", footprint = "Custom:TestPoint_Inline_0.9x1.1mm", lcsc = ""}
+TP_RX_BPF1 = {value = "BPF_OUT", footprint = "Custom:TestPoint_Inline_0.9x1.1mm", lcsc = ""}
+TP_RF_GND1 = {value = "GND", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+TP_PA_OUT1 = {value = "N_LPF", footprint = "Custom:TestPoint_Inline_0.9x1.1mm", lcsc = ""}
+TP_ANT1 = {value = "ANT_NODE", footprint = "Custom:TestPoint_Inline_0.9x1.1mm", lcsc = ""}
+TP_5V1 = {value = "5V", footprint = "TestPoint:TestPoint_Pad_D1.5mm", lcsc = ""}
+R_TD1 = {value = "1M 5% (PAD_DIT1 bleed)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C26083"}
+R_TK1 = {value = "1M 5% (PAD_KEY1 bleed)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C26083"}
+R_TA1 = {value = "1M 5% (PAD_DAH1 bleed)", footprint = "Resistor_SMD:R_0402_1005Metric", lcsc = "C26083"}
+
+[macros]
+mcu_core = {domain = "digital", parts = ["mcu_block", "adc_input", "ble"], cluster = "MCU_BLE"}
+power_subsys = {parts = ["usb_front", "buck_3v1", "buck_env"], cluster = "Power_USB"}
+audio_ui = {parts = ["J_TRRS1", "audio_amp", "mic", "speaker", "thumb_paddles"], cluster = "Audio_UI"}
+rf_frontend = {domain = "hf", parts = ["pll_clock", "pa_subsys", "tx_path", "rx_chain"], cluster = "RF_Analog"}
+mcu_block = {domain = "digital", emit = ["digital"], parts = ["U_MCU1", "swd", "D_LED_PWR1", "D_LED_TX1", "D_LED_RX1", "R_PWR1", "R_TX1", "R_RX1", "R_OL1", "R_OL2", "R_PU_SCL1", "R_PU_SDA1", "C_MCU1", "C_MCU2", "C_MCU3", "C_MCUB1", "C_3V1_A1", "C_3V1_AB1", "TP_GND1"], cluster = "MCU_BLE"}
+swd = {domain = "digital", emit = ["digital"], parts = ["J_SWD1", "TP_BOOT0", "R_BOOT0"], cluster = "MCU_BLE"}
+adc_input = {domain = "digital", emit = ["digital"], parts = ["C_AA_I4", "C_AA_Q4", "TP_I_OUT1", "TP_Q_OUT1"], cluster = "MCU_BLE"}
+ble = {domain = "uhf", emit = ["uhf", "digital"], parts = ["U_BLE1", "C_BLE1", "C_BLEB1", "R_BLE_UART1", "R_BLE_UART2", "D_UART1"], cluster = "MCU_BLE"}
+usb_front = {domain = "digital", emit = ["digital"], parts = ["J_USB1", "D_VBUS_TVS1", "D_CC_ESD1", "D_USB_ESD1", "L_FB1", "R_CC1", "R_CC2", "C_VBUS1", "C_VBUS2", "U_EFUSE1", "R_ILIM1", "R_UV1", "R_UV2", "C_DVDT1", "TP_FLT1", "U_USB_MUX1", "R_SEL_SERIES1", "TP_5V1"], cluster = "Power_USB"}
+buck_3v1 = {domain = "switching", emit = ["switching"], parts = ["U_BUCK_3V1", "L_3V1", "R_FB_3V1_TOP1", "R_FB_3V1_BOT1", "C_LBIN1", "C_LBINB1", "C_LBOU1", "C_LBOUB1", "C_3V1_B1", "C_3V1_BB1", "TP_RAIL1"], cluster = "Power_USB"}
+buck_env = {domain = "switching", emit = ["switching"], parts = ["U_BUCK_ENV1", "L_ENV1", "R_PENV1", "C_PENV1", "R_ENV1", "R_FB_TOP1", "R_FB_BOT1", "C_ENIN1", "C_ENINB1", "C_ENOU1", "C_ENOUB1", "C_5V1", "C_5V2", "TP_VPA1"], cluster = "Power_USB"}
+audio_amp = {domain = "audio", susceptible = ["switching", "hf", "uhf"], parts = ["U_AUD_AMP1", "C_AUD1", "C_AUDB1", "R_AUD1", "C_AUD_P1", "R_AUD2", "C_AUD_P2", "R_AUD_L1", "R_AUD_R1", "C_AUD_L1", "C_AUD_R1", "R_AUD_BL1", "R_AUD_BR1"], cluster = "Audio_UI"}
+mic = {domain = "audio", emit = ["digital"], susceptible = ["switching", "hf"], parts = ["U_MIC1", "C_MEM1", "R_BIAS_MIC1", "C_MIC_CPL1"], cluster = "Audio_UI"}
+speaker = {domain = "audio", susceptible = ["hf"], parts = ["Y_SPK1"], cluster = "Audio_UI"}
+thumb_paddles = {domain = "digital", emit = ["digital"], parts = ["PAD_DIT1", "PAD_KEY1", "PAD_DAH1", "R_KEY_DIT1", "R_KEY_DAH1", "R_KEY_DET1", "R_TD1", "R_TK1", "R_TA1"], cluster = "Audio_UI"}
+pll_clock = {domain = "hf", susceptible = ["switching", "digital", "uhf"], parts = ["U_PLL1", "X_PLL1", "L_PLL_VDD1", "C_TCXO1", "C_TCXO_VDD1", "C_PLL1", "C_PLLB1", "C_3V1_C1", "C_3V1_CB1", "TP_CLK2_1", "TP_LO_I1", "TP_LO_Q1"], cluster = "RF_Analog"}
+pa_stage = {domain = "hf", emit = ["hf"], susceptible = ["switching", "digital", "uhf"], parts = ["U_PA1", "U_GATE_DRV1", "R_G_PA1", "C_GD1", "C_GD2", "L_GD_VCC1", "L_CHOKE1", "C_PA_HF1", "C_PA_D1", "C_PA_BULK1", "C_PA_DB1", "R_DD1", "R_DA1", "D_DD1", "TP_GATE1"], cluster = "RF_Analog"}
+pa_ocp = {domain = "hf", susceptible = ["hf"], parts = ["U_OCP_CMP1", "C_CMP1", "C_OCP1", "R_OCP1", "R_OCP2", "Q_KILL1", "R_SHUNT1"], cluster = "RF_Analog"}
+class_e_match = {domain = "hf", emit = ["hf"], parts = ["C_TANK_EXT1", "C_TANK_TRIM1", "C_BLK1", "L_MATCH1", "L_MATCH2", "C_MATCH1"], cluster = "RF_Analog"}
+pa_subsys = {domain = "hf", parts = ["pa_stage", "pa_ocp", "class_e_match"], cluster = "RF_Analog"}
+tr_switch = {domain = "hf", emit = ["hf"], susceptible = ["digital"], parts = ["Q_TX1", "Q_TX2", "Q_RX1", "Q_RX2", "U_TR_INV1", "C_INV1", "R_G_TX1", "R_G_RX1", "R_PD_TR1", "D_G_TX1", "D_G_RX1"], cluster = "RF_Analog"}
+lpf = {domain = "hf", emit = ["hf"], susceptible = ["digital"], parts = ["C_LPF_S1", "C_LPF_P1", "L_LPF_S2", "C_LPF_P2", "C_LPF_S3", "L_LPF_S4", "C_LPF_P4", "C_LPF_S5", "C_DC1", "D_ANT1", "J_ANT1", "TP_RF_GND1", "TP_PA_OUT1"], cluster = "RF_Analog"}
+tx_path = {domain = "hf", parts = ["tr_switch", "lpf", "TP_ANT1"], cluster = "RF_Analog"}
+rx_chain = {domain = "hf", susceptible = ["switching", "digital", "uhf"], parts = ["rx_bpf", "rx_tayloe", "rx_aa"], cluster = "RF_Analog"}
+rx_bpf = {domain = "hf", parts = ["D_RX1", "D_RX2", "C_RX_BPF1", "C_BPF1", "L_BPF1", "C_BPF2", "TP_RX_BPF1"], cluster = "RF_Analog"}
+rx_tayloe = {domain = "hf", parts = ["U_TAYLOE1", "C_TAY1", "C_TAYB1", "C_TAY_I1", "C_TAY_I2", "C_TAY_Q1", "C_TAY_Q2", "C_AC_I1", "C_AC_I2", "C_AC_Q1", "C_AC_Q2"], cluster = "RF_Analog"}
+rx_aa = {domain = "hf", parts = ["U_AA_OPAMP1", "C_OPA1", "C_OPAB1", "R_AA_I1", "R_AA_I2", "R_AA_I3", "R_AA_I4", "R_AA_I5", "R_AA_I6", "C_AA_I1", "C_AA_I2", "C_AA_I3", "R_AA_Q1", "R_AA_Q2", "R_AA_Q3", "R_AA_Q4", "R_AA_Q5", "R_AA_Q6", "C_AA_Q1", "C_AA_Q2", "C_AA_Q3", "TP_VREF1", "R_VREF1", "R_VREF2", "C_VREF1", "R_BIAS_I1", "R_BIAS_Q1", "D_I1", "D_Q1"], cluster = "RF_Analog"}
+
+[rules]
+default_placement = {applies_to = ["*"], rot = 0, search_mm = 0.0, overlap_margin_mm = 0.15, huber_eps_mm = 0.25, silk_edge_mm = 0.45, via_pad_margin_mm = 0.55, via_min_pitch_mm = 0.75, pin1_dot_max_mm = 0.7, al_rho_init = 16.0, al_rho_ov_init = 16.0, al_rho_max = 1000000.0, al_max_outer = 1200, al_max_inner = 1500, al_tol_mm = 0.001, al_ftol = 1e-08, al_gtol = 1e-06, al_dist_eps = 1e-06, al_repel_pad_mm = 0.6, al_fixed_gain = 1.5, lp_slack_tol_mm = 0.0001, snap_aisle_frac = 0.1, grid_snap_weight = 0.25, smooth_min_eps_mm = 0.05, al_rho_scale = 1.5, al_diag_top_n = 8, al_cache_decimals = 4}
+courtyard_clearance = {applies_to = ["*"], min_mm = 0.35}
+edge_clearance = {applies_to = ["*"], edge_min_mm = 0.35}
+silk_clearance = {applies_to = ["*"], silk_pad_mm = 0.3, silk_tht_mm = 0.85, silk_silk_mm = 0.25}
+place_MH1 = {applies_to = ["MH1"], at = "NW", inset_mm = 2.6, side = "top", search_mm = 0.0}
+place_MH2 = {applies_to = ["MH2"], at = "NE", inset_mm = 3.2, side = "top", search_mm = 0.0}
+place_MH3 = {applies_to = ["MH3"], at = "SW", inset_mm = 2.6, side = "top", search_mm = 0.0}
+place_MH4 = {applies_to = ["MH4"], at = "SE", inset_mm = 3.2, side = "top", search_mm = 0.0}
+rf_on_top = {side = "top", applies_to = {domain = "hf"}}
+logic_on_bottom = {side = "bottom", applies_to = {domain = ["digital", "switching", "uhf", "audio"]}}
+ui_headers_on_bottom = {applies_to = ["J_UART1", "J_UI1", "J_KEY1", "J_OLED1", "J_TRRS1"], side = "bottom"}
+no_top_parts_over_tht = {applies_to = ["*"], forbids = {opposite_layer_under_tht = true, margin_mm = 0.9}}
+place_mcu_block = {applies_to = ["mcu_block"], at = "CENTER", anchor = "U_MCU1", rot = 45}
+place_thumb_paddles = {applies_to = ["thumb_paddles"], at = "S", edge_inset_mm = 4.35, row = ["PAD_DIT1", "PAD_KEY1", "PAD_DAH1"], rot = 0, spacing_mm = 14.0, search_mm = 6.0, row_dir = "E_to_W"}
+place_U_BLE1 = {applies_to = ["U_BLE1"], edge = "N", edge_inset_mm = 0.35, west_of = "J_UART1", east_of = "J_USB1", attracted_to = "N", weight = 30.0, rot = 180, keepout = {side = "N", depth_mm = 0.0, width_mm = 10.8, inset_mm = 0.25}, min_mm = {U_PA1 = 20.0}, priority = 8}
+place_ble = {applies_to = ["ble"], east_of = "U_BLE1"}
+place_J_USB1 = {applies_to = ["J_USB1"], edge = "W", attracted_to = "NW", weight = 250.0, rot = 90, max_mm = {U_EFUSE1 = 14.0, U_USB_MUX1 = 16.0, U_BLE1 = 32.0}, priority = 12}
+place_J_KEY1 = {applies_to = ["J_KEY1"], edge = "W", south_of = "J_USB1", attracted_to = "NW", weight = 250.0, rot = 180, priority = 11, north_of = "J_TRRS1"}
+place_J_TRRS1 = {applies_to = ["J_TRRS1"], edge = "W", south_of = "J_KEY1", attracted_to = "NW", weight = 250.0, rot = 180, priority = 10, north_of = "speaker"}
+place_speaker = {applies_to = ["speaker"], edge = "W", south_of = "J_TRRS1", attracted_to = "NW", weight = 200.0, rot = 0, priority = 9}
+place_audio_amp = {applies_to = ["audio_amp"], east_of = ["J_TRRS1", "speaker"],  attracted_to = "W", weight = 24.0}
+place_mic = {applies_to = ["mic"], north_of = "audio_amp",  attracted_to = "SW", weight = 18.0}
+place_usb_front = {applies_to = ["usb_front"], east_of = "J_USB1", attracted_to = "NW", weight = 35.0, priority = 14 }
+place_buck_3v1 = {applies_to = ["buck_3v1"], east_of = "usb_front", attracted_to = "W", weight = 22.0, priority = 5 }
+place_buck_env = {applies_to = ["buck_env"], south_of = "buck_3v1", attracted_to = "W", weight = 20.0, priority = 5 }
+place_J_UART1 = {applies_to = ["J_UART1"], edge = "N", west_of = "J_UI1", attracted_to = "N", weight = 35.0, rot = 90, priority = 7}
+place_J_UI1 = {applies_to = ["J_UI1"], edge = "N", west_of = "J_OLED1", attracted_to = "N", weight = 35.0, rot = 90, priority = 8}
+place_J_OLED1 = {applies_to = ["J_OLED1"], edge = "N", attracted_to = "N", weight = 35.0, rot = 90, priority = 9}
+place_J_ANT1 = {applies_to = ["J_ANT1"], at = "E", rot = 180, search_mm = 0.0, edge_inset_mm = 2.0}
+place_pa_stage = {applies_to = ["pa_stage"], attracted_to = "E", north_of = "thumb_paddles", west_of = "L_LPF_S2", weight = 20.0, priority = 5}
+place_pa_ocp = {applies_to = ["U_OCP_CMP1", "C_CMP1", "C_OCP1", "R_OCP1", "R_OCP2"], west_of = "pa_stage", priority = 4}
+place_class_e_match = {applies_to = ["class_e_match"], east_of = "U_PA1", west_of = "tr_switch", north_of = "thumb_paddles", attracted_to = "E", weight = 22.0, priority = 4}
+place_tr_switch = {applies_to = ["tr_switch"], west_of = "lpf", north_of = "thumb_paddles", attracted_to = "E", weight = 20.0, priority = 3}
+place_lpf = {applies_to = ["lpf"], west_of = "J_ANT1", north_of = "thumb_paddles", attracted_to = "E", weight = 24.0, priority = 4}
+place_rx_chain = {applies_to = ["rx_chain"], south_of = ["J_OLED1", "J_UI1", "J_UART1"],  weight = 18.0,  priority = 2}
+place_pll_clock = {applies_to = ["pll_clock"], attracted_to = "N", weight = 18.0, priority = 3}
+place_U_MCU1 = {applies_to = ["U_MCU1"], rot = 45, escape_halo_mm = 3.0}
+place_U_PA1 = {applies_to = ["U_PA1"], attracted_to = "E", weight = 26.0, max_mm = {U_GATE_DRV1 = 4.5, R_G_PA1 = 4.5, L_CHOKE1 = 6.0, R_SHUNT1 = 8.5, Q_KILL1 = 4.5, C_TANK_TRIM1 = 10.0, C_TANK_EXT1 = 10.0, L_MATCH1 = 10.0, L_MATCH2 = 10.0, C_MATCH1 = 10.0}}
+place_L_CHOKE1 = {applies_to = ["L_CHOKE1"], max_mm = {C_PA_D1 = 5.0, C_PA_HF1 = 5.0}}
+place_U_PLL1 = {applies_to = ["U_PLL1"], max_mm = {X_PLL1 = 6.0, U_TAYLOE1 = 12.0}}
+place_U_TAYLOE1 = {applies_to = ["U_TAYLOE1"], max_mm = {U_AA_OPAMP1 = 14.0}}
+place_U_USB_MUX1 = {applies_to = ["U_USB_MUX1"], max_mm = {J_USB1 = 16.0}}
+place_J_SWD1 = {applies_to = ["J_SWD1"], max_mm = {U_MCU1 = 14.0}}
+place_C_AA_I4 = {applies_to = ["C_AA_I4"], side = "bottom"}
+place_C_AA_Q4 = {applies_to = ["C_AA_Q4"], side = "bottom"}
+iso_switching_to_hf = {part_min_mm = 12.0, trace_quiet_mm = 3.0, applies_to = {emit = "switching", susceptible = "hf"}, max_incursion_mm = 2.5}
+iso_switching_to_audio = {part_min_mm = 10.0, trace_quiet_mm = 2.5, applies_to = {emit = "switching", susceptible = "audio"}, max_incursion_mm = 2.5}
+iso_digital_to_hf = {part_min_mm = 8.0, trace_quiet_mm = 3.0, applies_to = {emit = "digital", susceptible = "hf"}, max_incursion_mm = 2.5}
+iso_digital_to_audio = {part_min_mm = 6.0, trace_quiet_mm = 2.0, applies_to = {emit = "digital", susceptible = "audio"}, max_incursion_mm = 2.5}
+iso_uhf_to_hf = {part_min_mm = 20.0, trace_quiet_mm = 3.0, applies_to = {emit = "uhf", susceptible = "hf"}, max_incursion_mm = 2.5}
+iso_hf_to_audio = {part_min_mm = 15.0, trace_quiet_mm = 3.0, applies_to = {emit = "hf", susceptible = "audio"}, max_incursion_mm = 2.5}
+stitch_perimeter = {applies_to = ["GND"], inset_mm = 0.85, pitch_mm = 5.0, via_mm = 0.4, drill_mm = 0.2, type = "stitch"}
+stitch_rf_fence = {applies_to = ["GND"], x_mm = 48.2, y_range_mm = [11.0, 25.0], pitch_mm = 3.5, type = "stitch"}
+net_xtal = {max_mm = 10.0, applies_to = {nets = ["TCXO_OUT", "XTAL_A"]}}
+net_tayloe_lo = {max_mm = 20.0, max_skew_mm = 1.5, applies_to = {nets = ["T_S0", "T_S1"]}}
+net_usb_diff = {max_skew_mm = 2.0, applies_to = {nets = ["USB_DP_C", "USB_DN_C"]}}
+net_tayloe_iq = {max_mm = 22.0, max_skew_mm = 3.0, applies_to = {nets = ["I_P_TAY", "I_N_TAY", "Q_P_TAY", "Q_N_TAY"]}}
+pa_drain_filter = {type = "supply_filter", pin = "U_PA1.B1", from_rail = "VPA", series_prefix = "L", decaps = ["C_PA_BULK1", "C_PA_HF1", "C_PA_D1", "C_PA_DB1"], l_h = 1e-05, c_f = 2.02e-05, min_atten_db = 35.0, at_hz = 1500000.0}
+gate_drv_filter = {type = "supply_filter", pin = "U_GATE_DRV1.5", from_rail = "VBUS_PROT", series_prefix = "L", decaps = ["C_GD1", "C_GD2"], l_h = 2.2e-06, c_f = 1.01e-05, min_atten_db = 35.0, at_hz = 1500000.0}
+pll_vdd_filter = {type = "supply_filter", pin = "U_PLL1.1", from_rail = "RAIL", series_prefix = "L", decaps = ["C_PLL1", "C_PLLB1"], l_h = 1e-05, c_f = 1.01e-05, min_atten_db = 35.0, at_hz = 1500000.0}
+ble_off_pll_vdd = {type = "forbid_net", pin = "U_BLE1.5", net = "PLL_VDD"}
+tp_bottom_access = {applies_to = ["TP_GND1", "TP_RAIL1"], side = "bottom"}
+place_TP_RF_GND1 = {applies_to = ["TP_RF_GND1"], max_mm = {TP_PA_OUT1 = 12.0,TP_RX_BPF1 = 12.0,TP_LO_I1 = 12.0,TP_LO_Q1 = 12.0, TP_ANT1 = 12.0}}
+guard_TP_VPA1 = {applies_to = ["TP_VPA1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+guard_TP_RAIL1 = {applies_to = ["TP_RAIL1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}, max_mm = {U_BUCK_3V1 = 10.0}}
+guard_TP_GATE1 = {applies_to = ["TP_GATE1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+guard_TP_RX_BPF1 = {applies_to = ["TP_RX_BPF1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+guard_TP_LO_I1 = {applies_to = ["TP_LO_I1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+guard_TP_LO_Q1 = {applies_to = ["TP_LO_Q1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+guard_TP_CLK2_1 = {applies_to = ["TP_CLK2_1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+guard_TP_PA_OUT1 = {applies_to = ["TP_PA_OUT1"], min_mm = {TP_GND1 = 5.0,TP_RF_GND1 = 4.0}}
+tp_top_access = {applies_to = ["TP_VREF1", "TP_CLK2_1", "TP_GATE1", "TP_LO_I1", "TP_LO_Q1", "TP_RX_BPF1", "TP_RF_GND1", "TP_PA_OUT1", "TP_ANT1", "TP_5V1", "TP_VPA1", "TP_I_OUT1", "TP_Q_OUT1"], side = "top"}
+strip_south = {type = "edge_strip", strip_edge = "S", depth_mm = 8.4}
+place_rx_bpf = {applies_to = ["rx_bpf"], west_of = "tr_switch", priority = 2}
+place_rx_tayloe = {applies_to = ["rx_tayloe"], west_of = "rx_bpf", priority = 2}
+place_rx_aa = {applies_to = ["rx_aa"], west_of = "rx_tayloe", priority = 2}
+tp_silk_halo = {applies_to = ["TP_BOOT0", "TP_FLT1", "TP_GND1", "TP_RAIL1", "TP_VPA1", "TP_VREF1", "TP_CLK2_1", "TP_GATE1", "TP_I_OUT1", "TP_Q_OUT1", "TP_LO_I1", "TP_LO_Q1", "TP_RX_BPF1", "TP_RF_GND1", "TP_PA_OUT1", "TP_ANT1", "TP_5V1"], escape_halo_mm = 2.2}
+guard_TP_ANT1 = {applies_to = ["TP_ANT1"], min_mm = {TP_GND1 = 5.0, TP_RF_GND1 = 4.0}}
+place_TP_5V1 = {applies_to = ["TP_5V1"], max_mm = {U_EFUSE1 = 10.0}, min_mm = {TP_GND1 = 4.0, TP_RF_GND1 = 4.0}}
+hide_smd_passive_silk = {applies_to = {footprint_prefix = ["Resistor_SMD:", "Capacitor_SMD:", "Inductor_SMD:", "LED_SMD:", "Diode_SMD:D_SMA", "Package_TO_SOT_SMD:SOT-23"]}, silkscreen = false}
+band_40m_hand_solder_silk = {applies_to = ["C_TANK_EXT1", "C_TANK_TRIM1", "L_MATCH1", "L_MATCH2", "C_MATCH1", "C_LPF_S1", "C_LPF_P1", "L_LPF_S2", "C_LPF_P2", "C_LPF_S3", "L_LPF_S4", "C_LPF_P4", "C_LPF_S5", "C_BPF1", "L_BPF1", "C_BPF2", "C_TAY_I1", "C_TAY_I2", "C_TAY_Q1", "C_TAY_Q2"], silkscreen = false}
+captouch_paddle_labels = {applies_to = ["PAD_DIT1", "PAD_KEY1", "PAD_DAH1"], silkscreen = false}
+corner_marks = {type = "corner_mark", length_mm = 2.0, width_mm = 0.15}
+place_TP_VPA1 = {applies_to = ["TP_VPA1"], max_mm = {L_CHOKE1 = 8.0}}
+place_adc_input = {applies_to = ["C_AA_I4", "C_AA_Q4"], max_mm = {U_MCU1 = 16.0}}
+place_TP_PA_OUT1 = {applies_to = ["TP_PA_OUT1"], west_of = "TP_ANT1", max_mm = {C_LPF_S1 = 7.0}}
+place_TP_ANT1 = {applies_to = ["TP_ANT1"], west_of = "J_ANT1", max_mm = {J_ANT1 = 7.0}}
+place_TP_IQ_OUT = {applies_to = ["TP_I_OUT1", "TP_Q_OUT1"], max_mm = {U_AA_OPAMP1 = 14.0}}
+guard_bucks_from_ble = {applies_to = ["U_BUCK_3V1", "L_3V1", "U_BUCK_ENV1", "L_ENV1"], min_mm = {U_BLE1 = 14.0}}
+pack_rx_bpf = {applies_to = ["C_BPF1", "C_BPF2"], max_mm = {L_BPF1 = 6.5}}
+pack_tx_lpf = {applies_to = ["C_LPF_S1", "C_LPF_P1", "C_LPF_P2", "C_LPF_S3", "L_LPF_S4", "C_LPF_P4", "C_LPF_S5"], max_mm = {L_LPF_S2 = 11.0}}
+
+[nets]
+VBUS = ["J_USB1.A4/B4/A9/B9(VBUS)", "D_VBUS_TVS1.1", "L_FB1.1", "D_CC_ESD1.5"]
+VBUS_F = ["L_FB1.2", "U_EFUSE1.1(IN)"]
+VBUS_PROT = ["U_EFUSE1.7(OUT)", "U_EFUSE1.8(OUT)", "U_BUCK_3V1.4(VIN)", "U_BUCK_3V1.1(EN)", "U_BUCK_ENV1.4(VIN)", "U_BUCK_ENV1.1(EN)", "L_GD_VCC1.1", "R_UV1.2", "C_VBUS1.1", "C_VBUS2.1", "C_5V1.1", "C_5V2.1", "C_LBIN1.1", "C_LBINB1.1", "C_ENIN1.1", "C_ENINB1.1", "TP_5V1.1"]
+GD_VCC = ["L_GD_VCC1.2", "U_GATE_DRV1.5(VCC)", "C_GD1.1", "C_GD2.1"]
+U12_ILIM = ["U_EFUSE1.3(ILIM)", "R_ILIM1.1"]
+U12_UVLO = ["U_EFUSE1.4(EN/UVLO)", "R_UV1.1", "R_UV2.1"]
+U12_DVDT = ["U_EFUSE1.6(dVdt)", "C_DVDT1.1"]
+U12_FLT = ["U_EFUSE1.5(FLT)", "TP_FLT1.1"]
+3V1 = ["U_BUCK_3V1.3(SW)", "L_3V1.1"]
+RAIL = ["J_SWD1.1", "L_3V1.2", "U_MCU1.1(VBAT/VDD)", "U_MCU1.9(VDDA)", "U_MCU1.24(VDD)", "U_MCU1.36(VDD)", "U_MCU1.48(VDD)", "X_PLL1.1", "X_PLL1.4", "C_TCXO_VDD1.1", "L_PLL_VDD1.1", "U_BLE1.5(VCC)", "U_TAYLOE1.16(VCC)", "C_MCU1.1", "C_MCU2.1", "C_MCU3.1", "C_MCUB1.1", "C_BLE1.1", "C_BLEB1.1", "C_TAY1.1", "C_TAYB1.1", "C_AUD1.1", "C_AUDB1.1", "C_OPA1.1", "C_OPAB1.1", "C_CMP1.1", "C_MEM1.1", "C_INV1.1", "C_OCP1.1", "C_RX_BPF1.1", "C_3V1_A1.1", "C_3V1_AB1.1", "C_3V1_B1.1", "C_3V1_BB1.1", "C_3V1_C1.1", "C_3V1_CB1.1", "C_LBOU1.1", "C_LBOUB1.1", "U_AUD_AMP1.8(V+)", "U_OCP_CMP1.5(V+)", "U_MIC1.2(VDD)", "U_TR_INV1.5(VCC)", "U_AA_OPAMP1.8(VDD)", "R_PU_SCL1.1", "R_PU_SDA1.1", "R_OCP1.1", "R_KEY_DET1.1", "R_BIAS_MIC1.2", "D_I1.K", "D_Q1.K", "D_DD1.K", "R_VREF1.1", "R_PWR1.1", "R_FB_3V1_TOP1.1", "R_OL1.1", "R_OL2.1", "U_USB_MUX1.10(VCC)", "J_OLED1.2", "D_RX2.K", "TP_RAIL1.1"]
+PLL_VDD = ["L_PLL_VDD1.2", "U_PLL1.1(VDD)", "U_PLL1.7(VDDO)", "C_PLL1.1", "C_PLLB1.1"]
+VPA = ["L_ENV1.2", "L_CHOKE1.1", "R_DD1.1", "C_PA_HF1.1", "R_FB_TOP1.2", "C_ENOU1.1", "C_PA_D1.1", "C_PA_BULK1.1", "C_ENOUB1.1", "C_PA_DB1.1", "TP_VPA1.1"]
+FB_3V1 = ["U_BUCK_3V1.5(FB)", "R_FB_3V1_TOP1.2", "R_FB_3V1_BOT1.1"]
+PWM_ENV = ["U_MCU1.29(PA8)", "R_PENV1.1"]
+ENV_FILT = ["R_PENV1.2", "C_PENV1.1", "R_ENV1.1"]
+FB_NODE = ["R_ENV1.2", "R_FB_TOP1.1", "R_FB_BOT1.1", "U_BUCK_ENV1.5(FB)"]
+VREF = ["R_VREF1.2", "R_VREF2.1", "C_VREF1.1", "C_AA_I2.2", "C_AA_Q2.2", "R_BIAS_I1.1", "R_BIAS_Q1.1", "TP_VREF1.1"]
+CC1 = ["J_USB1.A5(CC1)", "D_CC_ESD1.1"]
+CC1_R = ["D_CC_ESD1.6", "R_CC1.1"]
+CC2 = ["J_USB1.B5(CC2)", "D_CC_ESD1.3"]
+CC2_R = ["D_CC_ESD1.4", "R_CC2.1"]
+USB_DP_C = ["J_USB1.A6(D+)", "J_USB1.B6(D+)", "D_USB_ESD1.1", "U_USB_MUX1.8(D+)"]
+USB_DN_C = ["J_USB1.A7(D-)", "J_USB1.B7(D-)", "D_USB_ESD1.4", "U_USB_MUX1.7(D-)"]
+U16_SEL = ["U_USB_MUX1.9(S)", "U_MCU1.25(PB12)", "R_SEL_SERIES1.1"]
+"U16_1D+_BLE" = ["U_USB_MUX1.1(1D+)", "U_BLE1.12(UD+)"]
+U16_1D-_BLE = ["U_USB_MUX1.2(1D-)", "U_BLE1.13(UD-)"]
+"U16_2D+_MCU" = ["U_USB_MUX1.3(2D+)", "U_MCU1.33(PA12)"]
+U16_2D-_MCU = ["U_USB_MUX1.4(2D-)", "U_MCU1.32(PA11)"]
+BLE_TX_DRV = ["U_BLE1.14(TXD)", "R_BLE_UART1.1"]
+MCU_RX1 = ["R_BLE_UART1.2", "U_MCU1.31(PA10)", "D_UART1.A"]
+BLE_RX = ["U_BLE1.15(RXD)", "U_MCU1.30(PA9)", "R_BLE_UART2.1"]
+BLE_UART_TX = ["R_BLE_UART2.2", "J_UART1.2(RX)"]
+BLE_UART_RX = ["D_UART1.K", "J_UART1.1(TX)"]
+BLE_MODE = ["U_BLE1.24(BLE_MODE)", "U_MCU1.18(PB0)"]
+BLE_STA = ["U_BLE1.9(BLESTA)", "U_MCU1.26(PB13)"]
+TCXO_OUT = ["X_PLL1.3", "C_TCXO1.1"]
+XTAL_A = ["C_TCXO1.2", "U_PLL1.2(XA)"]
+I2C_SCL = ["U_PLL1.4(SCL)", "U_MCU1.42(PB6)", "R_PU_SCL1.2"]
+I2C_SDA = ["U_PLL1.5(SDA)", "U_MCU1.43(PB7)", "R_PU_SDA1.2"]
+BOOT0_PIN = ["U_MCU1.44(PH3)", "TP_BOOT0.1", "R_BOOT0.1", "R_SEL_SERIES1.2"]
+SWDIO = ["U_MCU1.34(PA13)", "J_SWD1.2(SWDIO)"]
+SWCLK = ["U_MCU1.37(PA14)", "J_SWD1.4(SWCLK)"]
+NRST = ["U_MCU1.7(NRST)", "J_SWD1.10(NRST)"]
+OLED_SCL = ["U_MCU1.21(PB10)", "J_OLED1.4", "R_OL1.2"]
+OLED_SDA = ["U_MCU1.27(PB14)", "J_OLED1.3", "R_OL2.2"]
+ENC_A = ["U_MCU1.2(PC13)", "J_UI1.2"]
+ENC_B = ["U_MCU1.3(PC14)", "J_UI1.3"]
+ENC_SW = ["U_MCU1.4(PC15)", "J_UI1.4", "PAD_KEY1.1", "R_TK1.1"]
+BTN_L = ["U_MCU1.19(PB1)", "J_UI1.5"]
+BTN_R = ["U_MCU1.46(PB9)", "J_UI1.6"]
+CW_DIT = ["U_MCU1.41(PB5)", "J_KEY1.Tip", "PAD_DIT1.1", "R_KEY_DIT1.2", "R_TD1.1"]
+CW_DAH = ["U_MCU1.38(PA15)", "J_KEY1.Ring", "PAD_DAH1.1", "R_KEY_DAH1.2", "R_TA1.1"]
+KEY_DET = ["U_MCU1.13(PA3)", "J_KEY1.SW", "R_KEY_DET1.2"]
+PDM_CLK = ["U_MCU1.39(PB3)", "U_MIC1.3(CLK)"]
+PDM_DAT = ["U_MCU1.40(PB4)", "U_MIC1.1(DATA)"]
+SW_BUCK = ["U_BUCK_ENV1.3(SW)", "L_ENV1.1"]
+CLK2_PLL = ["U_PLL1.6(CLK2)", "U_GATE_DRV1.2(A)", "TP_CLK2_1.1"]
+GATE_5V = ["U_GATE_DRV1.4(Y)", "R_G_PA1.1", "TP_GATE1.1"]
+NGA = ["R_G_PA1.2", "Q_KILL1.D", "U_PA1.A1(GATE)"]
+QKILL_G = ["Q_KILL1.G", "U_OCP_CMP1.1(OUT)"]
+SENSE_POS = ["U_PA1.A2(SOURCE)", "R_SHUNT1.1", "U_OCP_CMP1.3(IN+)"]
+REF_NEG = ["R_OCP1.2", "R_OCP2.1", "U_OCP_CMP1.4(IN-)"]
+GPIO_TR = ["U_MCU1.45(PB8)", "R_PD_TR1.1", "R_G_TX1.1", "D_G_TX1.K", "U_TR_INV1.2(IN)"]
+QTX_G = ["R_G_TX1.2", "D_G_TX1.A", "Q_TX1.G", "Q_TX2.G"]
+INV_OUT = ["U_TR_INV1.4(OUT)", "R_G_RX1.1", "D_G_RX1.K"]
+QRX_G = ["R_G_RX1.2", "D_G_RX1.A", "Q_RX1.G", "Q_RX2.G"]
+U5_DRAIN = ["U_PA1.B1(DRAIN)", "C_TANK_EXT1.1", "C_TANK_TRIM1.1", "L_CHOKE1.2", "C_BLK1.1"]
+N_TANK_MID = ["C_BLK1.2", "L_MATCH1.1"]
+TANK_1_MID = ["L_MATCH1.2", "L_MATCH2.1"]
+TANK_2_MID = ["L_MATCH2.2", "C_MATCH1.1"]
+N_TANK_OUT = ["C_MATCH1.2", "Q_TX1.D"]
+QTX_S = ["Q_TX1.S", "Q_TX2.S"]
+N_LPF = ["Q_TX2.D", "Q_RX1.D", "C_LPF_S1.1", "C_LPF_P1.1", "L_LPF_S2.1", "C_LPF_P2.1", "TP_PA_OUT1.1"]
+QRX_S = ["Q_RX1.S", "Q_RX2.S"]
+N_BPF_IN = ["Q_RX2.D", "C_BPF1.1", "D_RX1.K", "D_RX2.A"]
+UNIV_N2 = ["L_LPF_S2.2", "C_LPF_P2.2", "C_LPF_S3.1", "L_LPF_S4.1", "C_LPF_P4.1"]
+LPF_OUT = ["L_LPF_S4.2", "C_LPF_P4.2", "C_LPF_S5.1", "C_DC1.1"]
+ANT_NODE = ["C_DC1.2", "D_ANT1.1", "J_ANT1.C", "TP_ANT1.1"]
+BPF_MID = ["C_BPF1.2", "L_BPF1.1", "C_BPF2.1"]
+BPF_OUT = ["C_BPF2.2", "U_TAYLOE1.7(1A)", "U_TAYLOE1.9(2A)", "TP_RX_BPF1.1"]
+T_S0 = ["U_PLL1.10(CLK0)", "U_TAYLOE1.14(S0)", "TP_LO_I1.1"]
+T_S1 = ["U_PLL1.9(CLK1)", "U_TAYLOE1.2(S1)", "TP_LO_Q1.1"]
+I_P_TAY = ["U_TAYLOE1.6(1B1)", "C_TAY_I1.1", "C_AC_I1.1"]
+I_N_TAY = ["U_TAYLOE1.4(1B3)", "C_TAY_I2.1", "C_AC_I2.1"]
+Q_P_TAY = ["U_TAYLOE1.10(2B1)", "C_TAY_Q1.1", "C_AC_Q1.1"]
+Q_N_TAY = ["U_TAYLOE1.12(2B3)", "C_TAY_Q2.1", "C_AC_Q2.1"]
+I_AA_IN = ["C_AC_I1.2", "R_AA_I1.1"]
+I_AA_NEG = ["C_AC_I2.2", "R_AA_I3.1"]
+N_I_OPA = ["R_AA_I1.2", "U_AA_OPAMP1.3(IN+_A)", "R_BIAS_I1.2"]
+N_I_MINUS = ["R_AA_I3.2", "R_AA_I4.1", "C_AA_I3.1", "U_AA_OPAMP1.2(IN-_A)"]
+N_I_FB = ["R_AA_I4.2", "C_AA_I3.2", "U_AA_OPAMP1.1(OUT_A)", "R_AA_I2.1", "C_AA_I1.2"]
+N_I1 = ["R_AA_I2.2", "R_AA_I5.1", "C_AA_I1.1"]
+N_I_SK = ["R_AA_I5.2", "C_AA_I2.1", "R_AA_I6.1"]
+N_I_OUT = ["R_AA_I6.2", "C_AA_I4.1", "U_MCU1.10(PA0)", "D_I1.A", "TP_I_OUT1.1"]
+Q_AA_IN = ["C_AC_Q1.2", "R_AA_Q1.1"]
+Q_AA_NEG = ["C_AC_Q2.2", "R_AA_Q3.1"]
+N_Q_OPA = ["R_AA_Q1.2", "U_AA_OPAMP1.5(IN+_B)", "R_BIAS_Q1.2"]
+N_Q_MINUS = ["R_AA_Q3.2", "R_AA_Q4.1", "C_AA_Q3.1", "U_AA_OPAMP1.6(IN-_B)"]
+N_Q_FB = ["R_AA_Q4.2", "C_AA_Q3.2", "U_AA_OPAMP1.7(OUT_B)", "R_AA_Q2.1", "C_AA_Q1.2"]
+N_Q1 = ["R_AA_Q2.2", "R_AA_Q5.1", "C_AA_Q1.1"]
+N_Q_SK = ["R_AA_Q5.2", "C_AA_Q2.1", "R_AA_Q6.1"]
+N_Q_OUT = ["R_AA_Q6.2", "C_AA_Q4.1", "U_MCU1.11(PA1)", "D_Q1.A", "TP_Q_OUT1.1"]
+N_DD = ["R_DD1.2", "R_DA1.1", "D_DD1.A", "U_MCU1.12(PA2)"]
+PWM_AUD = ["U_MCU1.16(PA6)", "R_AUD1.1"]
+N_AUD1 = ["R_AUD1.2", "C_AUD_P1.1", "R_AUD2.1"]
+N_AUD2 = ["R_AUD2.2", "C_AUD_P2.1", "U_AUD_AMP1.3(IN+_A)", "U_AUD_AMP1.5(IN+_B)"]
+OUT_A = ["U_AUD_AMP1.1(OUT_A)", "U_AUD_AMP1.2(IN-_A)", "R_AUD_L1.1"]
+J2_TIP_AC = ["R_AUD_L1.2", "C_AUD_L1.1"]
+J2_TIP = ["C_AUD_L1.2", "J_TRRS1.2(Tip)", "R_AUD_BL1.1"]
+J2_SW = ["J_TRRS1.5(SW)", "Y_SPK1.a"]
+OUT_B = ["U_AUD_AMP1.7(OUT_B)", "U_AUD_AMP1.6(IN-_B)", "R_AUD_R1.1"]
+J2_RING1_AC = ["R_AUD_R1.2", "C_AUD_R1.1"]
+J2_RING1 = ["C_AUD_R1.2", "J_TRRS1.3(Ring1)", "R_AUD_BR1.1"]
+J2_SLEEVE = ["J_TRRS1.1(Sleeve)", "R_BIAS_MIC1.1", "C_MIC_CPL1.1"]
+MIC_ADC_IN = ["C_MIC_CPL1.2", "U_MCU1.14(PA4)"]
+LED_PWR_AN = ["R_PWR1.2", "D_LED_PWR1.A"]
+LED_TX_CTRL = ["U_MCU1.15(PA5)", "R_TX1.1"]
+LED_TX_AN = ["R_TX1.2", "D_LED_TX1.A"]
+LED_RX_CTRL = ["U_MCU1.17(PA7)", "R_RX1.1"]
+LED_RX_AN = ["R_RX1.2", "D_LED_RX1.A"]
+GND = ["J_USB1.GND", "J_USB1.SH", "J_SWD1.GND", "J_UART1.3", "J_TRRS1.4(Ring2)", "J_UI1.1", "J_OLED1.1", "X_PLL1.2", "C_TCXO_VDD1.2", "R_TD1.2", "R_TK1.2", "R_TA1.2", "J_KEY1.Sleeve", "U_MCU1.8(VSSA)", "U_MCU1.23(VSS)", "U_MCU1.35(VSS)", "U_MCU1.47(VSS)", "U_MCU1.49(EP)", "U_PLL1.8(GND)", "U_BLE1.GND(GND)", "U_TAYLOE1.8(GND)", "U_TAYLOE1.1(1OE)", "U_TAYLOE1.15(2OE)", "U_BUCK_ENV1.2(GND)", "U_BUCK_3V1.2(GND)", "U_AUD_AMP1.4(V-)", "U_OCP_CMP1.2(V-)", "U_MIC1.4(SELECT)", "U_MIC1.5(GND)", "U_EFUSE1.2(GND)", "U_EFUSE1.9(PAD)", "U_TR_INV1.3(GND)", "U_AA_OPAMP1.4(V-)", "U_GATE_DRV1.1(OE)", "U_GATE_DRV1.3(GND)", "D_VBUS_TVS1.2", "D_CC_ESD1.2", "D_USB_ESD1.3", "D_USB_ESD1.8", "U_USB_MUX1.5(GND)", "U_USB_MUX1.6(OE)", "Q_KILL1.S", "R_SHUNT1.2", "R_CC1.2", "R_CC2.2", "C_PENV1.2", "R_FB_BOT1.2", "R_OCP2.2", "R_DA1.2", "R_PD_TR1.2", "C_PA_BULK1.2", "C_PA_HF1.2", "R_BOOT0.2", "C_TANK_EXT1.2", "C_TANK_TRIM1.2", "C_LPF_S1.2", "C_LPF_P1.2", "C_LPF_S3.2", "C_LPF_S5.2", "D_RX1.A", "C_TAY_I1.2", "C_TAY_I2.2", "C_TAY_Q1.2", "C_TAY_Q2.2", "L_BPF1.2", "C_AA_I4.2", "C_AA_Q4.2", "R_VREF2.2", "C_VREF1.2", "C_AUD_P1.2", "C_AUD_P2.2", "Y_SPK1.b", "D_ANT1.2", "R_FB_3V1_BOT1.2", "R_ILIM1.2", "R_UV2.2", "C_DVDT1.2", "D_LED_PWR1.K", "D_LED_TX1.K", "D_LED_RX1.K", "C_MCU1.2", "C_MCU2.2", "C_MCU3.2", "C_MCUB1.2", "C_PLL1.2", "C_PLLB1.2", "C_BLE1.2", "C_BLEB1.2", "C_TAY1.2", "C_TAYB1.2", "C_AUD1.2", "C_AUDB1.2", "C_OPA1.2", "C_OPAB1.2", "C_CMP1.2", "C_MEM1.2", "C_GD1.2", "C_GD2.2", "C_INV1.2", "C_VBUS1.2", "C_VBUS2.2", "C_5V1.2", "C_5V2.2", "C_3V1_A1.2", "C_3V1_AB1.2", "C_3V1_B1.2", "C_3V1_BB1.2", "C_3V1_C1.2", "C_3V1_CB1.2", "C_LBIN1.2", "C_LBINB1.2", "C_LBOU1.2", "C_LBOUB1.2", "C_ENIN1.2", "C_ENINB1.2", "C_ENOU1.2", "C_ENOUB1.2", "C_PA_D1.2", "C_PA_DB1.2", "C_RX_BPF1.2", "C_OCP1.2", "R_AUD_BL1.2", "R_AUD_BR1.2", "TP_GND1.1", "TP_RF_GND1.1"]
+
+[net_classes.Plane]
+width_mm = 0.2
+clearance_mm = 0.1
+via_mm = 0.4
+drill_mm = 0.2
+nets = ["GND", "RAIL"]
+
+[net_classes.Power_HighI]
+width_mm = 0.25
+clearance_mm = 0.1
+via_mm = 0.4
+drill_mm = 0.2
+nets = ["VBUS", "VBUS_F", "VBUS_PROT", "VPA", "SW_BUCK", "3V1", "QTX_G", "QRX_G", "GATE_5V", "NGA"]
+
+[net_classes.RF_50Ohm]
+width_mm = 0.35
+clearance_mm = 0.12
+via_mm = 0.4
+drill_mm = 0.2
+nets = ["ANT_NODE", "BPF_OUT", "N_LPF", "N_TANK_OUT", "U5_DRAIN"]
+
+[net_classes.Clock_RF]
+width_mm = 0.09
+clearance_mm = 0.09
+via_mm = 0.4
+drill_mm = 0.2
+nets = ["TCXO_OUT", "XTAL_A", "T_S0", "T_S1", "CLK2_PLL", "OLED_SCL", "OLED_SDA", "I2C_SCL", "I2C_SDA"]
+
+[net_classes.USB_Diff]
+width_mm = 0.15
+clearance_mm = 0.1
+via_mm = 0.4
+drill_mm = 0.2
+nets = ["USB_DP_C", "USB_DN_C"]
+
+[pinouts.U_MCU1]
+pin_groups = {VDD = ["1", "9", "24", "36", "48"], VSS = ["8", "23", "35", "47", "49"]}
+
+[pinouts.U_MCU1.pins]
+1 = {signal = "VBAT/VDD", role = "PWR", target = "RAIL"}
+2 = {signal = "PC13_ENC_A", role = "SIGNAL", target = "J_UI1.2"}
+3 = {signal = "PC14_ENC_B", role = "SIGNAL", target = "J_UI1.3"}
+4 = {signal = "PC15_ENC_SW", role = "SIGNAL", target = "J_UI1.4"}
+7 = {signal = "NRST", role = "SIGNAL", target = "J_SWD1.10"}
+8 = {signal = "VSSA", role = "GND", target = "GND"}
+9 = {signal = "VDDA", role = "PWR", target = "RAIL"}
+10 = {signal = "PA0_ADC_I", role = "SIGNAL", target = "U_AA_OPAMP1.1"}
+11 = {signal = "PA1_ADC_Q", role = "SIGNAL", target = "U_AA_OPAMP1.7"}
+12 = {signal = "PA2_DRAIN_DET", role = "SIGNAL", target = "VPA"}
+13 = {signal = "PA3_KEY_DET", role = "SIGNAL", target = "J_KEY1.SW"}
+14 = {signal = "PA4_MIC_ADC", role = "SIGNAL", target = "J_TRRS1.1"}
+15 = {signal = "PA5_LED_TX", role = "SIGNAL", target = "D_LED_TX1.1"}
+16 = {signal = "PA6_PWM_AUD", role = "SIGNAL", target = "U_AUD_AMP1.3"}
+17 = {signal = "PA7_LED_RX", role = "SIGNAL", target = "D_LED_RX1.1"}
+18 = {signal = "PB0_BLE_MODE", role = "SIGNAL", target = "U_BLE1.24"}
+19 = {signal = "PB1_BTN_L", role = "SIGNAL", target = "J_UI1.5"}
+21 = {signal = "PB10_OLED_SCL", role = "SIGNAL", target = "J_OLED1.4"}
+23 = {signal = "VSS", role = "GND", target = "GND"}
+24 = {signal = "VDD", role = "PWR", target = "RAIL"}
+25 = {signal = "PB12_USB_SEL", role = "SIGNAL", target = "U_USB_MUX1.9"}
+26 = {signal = "PB13_BLE_STA", role = "SIGNAL", target = "U_BLE1.9"}
+27 = {signal = "PB14_OLED_SDA", role = "SIGNAL", target = "J_OLED1.3"}
+29 = {signal = "PA8_PWM_ENV", role = "SIGNAL", target = "U_BUCK_ENV1.5"}
+30 = {signal = "PA9_USART1_TX", role = "SIGNAL", target = "U_BLE1.15"}
+31 = {signal = "PA10_USART1_RX", role = "SIGNAL", target = "U_BLE1.14"}
+32 = {signal = "PA11_USB_DM", role = "SIGNAL", target = "U_USB_MUX1.4"}
+33 = {signal = "PA12_USB_DP", role = "SIGNAL", target = "U_USB_MUX1.3"}
+34 = {signal = "PA13_SWDIO", role = "SIGNAL", target = "J_SWD1.2"}
+35 = {signal = "VSS", role = "GND", target = "GND"}
+36 = {signal = "VDD", role = "PWR", target = "RAIL"}
+37 = {signal = "PA14_SWCLK", role = "SIGNAL", target = "J_SWD1.4"}
+38 = {signal = "PA15_CW_DAH", role = "SIGNAL", target = "J_KEY1.R1"}
+39 = {signal = "PB3_PDM_CLK", role = "SIGNAL", target = "U_MIC1.3"}
+40 = {signal = "PB4_PDM_DAT", role = "SIGNAL", target = "U_MIC1.1"}
+41 = {signal = "PB5_CW_DIT", role = "SIGNAL", target = "J_KEY1.T"}
+42 = {signal = "PB6_I2C_SCL", role = "SIGNAL", target = "U_PLL1.4"}
+43 = {signal = "PB7_I2C_SDA", role = "SIGNAL", target = "U_PLL1.5"}
+44 = {signal = "PH3_BOOT0", role = "STRAP_GND", target = "GND"}
+45 = {signal = "PB8_GPIO_TR", role = "SIGNAL", target = "U_TR_INV1.2"}
+46 = {signal = "PB9_BTN_R", role = "SIGNAL", target = "J_UI1.6"}
+47 = {signal = "VSS", role = "GND", target = "GND"}
+48 = {signal = "VDD", role = "PWR", target = "RAIL"}
+49 = {signal = "EP_GND", role = "GND", target = "GND"}
+
+[pinouts.U_PLL1.pins]
+1 = {signal = "VDD", role = "PWR", target = "PLL_VDD"}
+2 = {signal = "XA", role = "SIGNAL", target = "C_TCXO1.1"}
+4 = {signal = "SCL", role = "SIGNAL", target = "U_MCU1.42"}
+5 = {signal = "SDA", role = "SIGNAL", target = "U_MCU1.43"}
+6 = {signal = "CLK2", role = "SIGNAL", target = "U_GATE_DRV1.2"}
+7 = {signal = "VDDO", role = "PWR", target = "PLL_VDD"}
+8 = {signal = "GND", role = "GND", target = "GND"}
+9 = {signal = "CLK1", role = "SIGNAL", target = "U_TAYLOE1.2"}
+10 = {signal = "CLK0", role = "SIGNAL", target = "U_TAYLOE1.14"}
+
+[pinouts.U_BLE1]
+pin_groups = {GND = ["1", "8", "10", "16", "20", "22", "23"]}
+
+[pinouts.U_BLE1.pins]
+1 = {signal = "GND", role = "GND", target = "GND"}
+5 = {signal = "VCC", role = "PWR", target = "RAIL"}
+8 = {signal = "GND", role = "GND", target = "GND"}
+9 = {signal = "BLESTA", role = "SIGNAL", target = "U_MCU1.26"}
+10 = {signal = "GND", role = "GND", target = "GND"}
+12 = {signal = "UD+", role = "SIGNAL", target = "U_USB_MUX1.1"}
+13 = {signal = "UD-", role = "SIGNAL", target = "U_USB_MUX1.2"}
+14 = {signal = "TXD", role = "SIGNAL", target = "U_MCU1.31"}
+15 = {signal = "RXD", role = "SIGNAL", target = "U_MCU1.30"}
+16 = {signal = "GND", role = "GND", target = "GND"}
+20 = {signal = "GND", role = "GND", target = "GND"}
+22 = {signal = "GND", role = "GND", target = "GND"}
+23 = {signal = "GND", role = "GND", target = "GND"}
+24 = {signal = "BLE_MODE", role = "SIGNAL", target = "U_MCU1.18"}
+
+[pinouts.U_TAYLOE1.pins]
+1 = {signal = "1OE", role = "GND", target = "GND"}
+2 = {signal = "S1", role = "SIGNAL", target = "U_PLL1.9"}
+4 = {signal = "1B3_IN", role = "SIGNAL", target = "U_AA_OPAMP1.2"}
+6 = {signal = "1B1_IP", role = "SIGNAL", target = "U_AA_OPAMP1.3"}
+7 = {signal = "1A_RF", role = "SIGNAL", target = "C_BPF2.2"}
+8 = {signal = "GND", role = "GND", target = "GND"}
+9 = {signal = "2A_RF", role = "SIGNAL", target = "C_BPF2.2"}
+10 = {signal = "2B1_QP", role = "SIGNAL", target = "U_AA_OPAMP1.5"}
+12 = {signal = "2B3_QN", role = "SIGNAL", target = "U_AA_OPAMP1.6"}
+14 = {signal = "S0", role = "SIGNAL", target = "U_PLL1.10"}
+15 = {signal = "2OE", role = "GND", target = "GND"}
+16 = {signal = "VCC", role = "PWR", target = "RAIL"}
+
+[pinouts.U_PA1]
+pin_groups = {G = ["A1"], S = ["A2"], D = ["B1"]}
+
+[pinouts.U_PA1.pins]
+A1 = {signal = "GATE", role = "SIGNAL", target = "U_GATE_DRV1.4"}
+A2 = {signal = "SOURCE", role = "STRAP_GND", target = "GND"}
+B1 = {signal = "DRAIN", role = "SIGNAL", target = "L_CHOKE1.2"}
+
+[pinouts.U_BUCK_ENV1.pins]
+1 = {signal = "EN", role = "PWR", target = "VBUS_PROT"}
+2 = {signal = "GND", role = "GND", target = "GND"}
+3 = {signal = "SW", role = "SIGNAL", target = "L_ENV1.1"}
+4 = {signal = "VIN", role = "PWR", target = "VBUS_PROT"}
+5 = {signal = "FB", role = "SIGNAL", target = "U_MCU1.29"}
+
+[pinouts.U_BUCK_3V1.pins]
+1 = {signal = "EN", role = "PWR", target = "VBUS_PROT"}
+2 = {signal = "GND", role = "GND", target = "GND"}
+3 = {signal = "SW", role = "SIGNAL", target = "L_3V1.1"}
+4 = {signal = "VIN", role = "PWR", target = "VBUS_PROT"}
+5 = {signal = "FB", role = "STRAP_GND", target = "GND"}
+
+[pinouts.U_AUD_AMP1.pins]
+1 = {signal = "OUT_A", role = "SIGNAL", target = "J_TRRS1.2"}
+2 = {signal = "IN-_A", role = "SIGNAL", target = "U_AUD_AMP1.1"}
+3 = {signal = "IN+_A", role = "SIGNAL", target = "U_MCU1.16"}
+4 = {signal = "V-", role = "GND", target = "GND"}
+5 = {signal = "IN+_B", role = "SIGNAL", target = "U_MCU1.16"}
+6 = {signal = "IN-_B", role = "SIGNAL", target = "U_AUD_AMP1.7"}
+7 = {signal = "OUT_B", role = "SIGNAL", target = "J_TRRS1.3"}
+8 = {signal = "V+", role = "PWR", target = "RAIL"}
+
+[pinouts.U_OCP_CMP1.pins]
+1 = {signal = "OUT", role = "SIGNAL", target = "Q_KILL1.1"}
+2 = {signal = "V-", role = "GND", target = "GND"}
+3 = {signal = "IN+", role = "SIGNAL", target = "U_PA1.A2"}
+4 = {signal = "IN-", role = "STRAP_GND", target = "GND"}
+5 = {signal = "V+", role = "PWR", target = "RAIL"}
+
+[pinouts.U_MIC1.pins]
+1 = {signal = "DATA", role = "SIGNAL", target = "U_MCU1.40"}
+2 = {signal = "VDD", role = "PWR", target = "RAIL"}
+3 = {signal = "CLK", role = "SIGNAL", target = "U_MCU1.39"}
+4 = {signal = "SELECT", role = "GND", target = "GND"}
+5 = {signal = "GND", role = "GND", target = "GND"}
+
+[pinouts.U_EFUSE1.pins]
+1 = {signal = "IN", role = "SIGNAL", target = "J_USB1.A4"}
+2 = {signal = "GND", role = "GND", target = "GND"}
+3 = {signal = "ILIM", role = "STRAP_GND", target = "GND"}
+4 = {signal = "EN/UVLO", role = "STRAP_GND", target = "GND"}
+5 = {signal = "FLT", role = "SIGNAL", target = "TP_FLT1.1"}
+6 = {signal = "dVdt", role = "STRAP_GND", target = "GND"}
+7 = {signal = "OUT", role = "PWR", target = "VBUS_PROT"}
+8 = {signal = "OUT", role = "PWR", target = "VBUS_PROT"}
+9 = {signal = "PAD", role = "GND", target = "GND"}
+
+[pinouts.U_TR_INV1.pins]
+2 = {signal = "IN", role = "SIGNAL", target = "U_MCU1.45"}
+3 = {signal = "GND", role = "GND", target = "GND"}
+4 = {signal = "OUT", role = "SIGNAL", target = "Q_RX1.1"}
+5 = {signal = "VCC", role = "PWR", target = "RAIL"}
+
+[pinouts.U_AA_OPAMP1.pins]
+1 = {signal = "OUT_A", role = "SIGNAL", target = "U_MCU1.10"}
+2 = {signal = "IN-_A", role = "SIGNAL", target = "U_TAYLOE1.4"}
+3 = {signal = "IN+_A", role = "SIGNAL", target = "U_TAYLOE1.6"}
+4 = {signal = "V-", role = "GND", target = "GND"}
+5 = {signal = "IN+_B", role = "SIGNAL", target = "U_TAYLOE1.10"}
+6 = {signal = "IN-_B", role = "SIGNAL", target = "U_TAYLOE1.12"}
+7 = {signal = "OUT_B", role = "SIGNAL", target = "U_MCU1.11"}
+8 = {signal = "VDD", role = "PWR", target = "RAIL"}
+
+[pinouts.U_GATE_DRV1.pins]
+1 = {signal = "OE", role = "GND", target = "GND"}
+2 = {signal = "A", role = "SIGNAL", target = "U_PLL1.6"}
+3 = {signal = "GND", role = "GND", target = "GND"}
+4 = {signal = "Y", role = "SIGNAL", target = "U_PA1.A1"}
+5 = {signal = "VCC", role = "PWR", target = "GD_VCC"}
+
+[pinouts.U_USB_MUX1.pins]
+1 = {signal = "1D+", role = "SIGNAL", target = "U_BLE1.12"}
+2 = {signal = "1D-", role = "SIGNAL", target = "U_BLE1.13"}
+3 = {signal = "2D+", role = "SIGNAL", target = "U_MCU1.33"}
+4 = {signal = "2D-", role = "SIGNAL", target = "U_MCU1.32"}
+5 = {signal = "GND", role = "GND", target = "GND"}
+6 = {signal = "OE", role = "GND", target = "GND"}
+7 = {signal = "D-", role = "SIGNAL", target = "J_USB1.A7"}
+8 = {signal = "D+", role = "SIGNAL", target = "J_USB1.A6"}
+9 = {signal = "S", role = "SIGNAL", target = "U_MCU1.25"}
+10 = {signal = "VCC", role = "PWR", target = "RAIL"}
+
+[pinouts.J_USB1]
+pin_groups = {"A4/B4/A9/B9" = ["A4", "B4", "A9", "B9"], GND = ["A1", "B1", "A12", "B12"], SH = ["S1", "S2", "S3", "S4"]}
+
+[pinouts.J_SWD1]
+pin_groups = {GND = ["3", "5", "9"]}
+pinouts = {1 = "3V1", 2 = "DIO", 3 = "GND", 4 = "CLK", 10 = "RST"}
+
+[pinouts.J_UART1]
+pinouts = {1 = "RX", 2 = "TX", 3 = "GND"}
+
+[pinouts.J_UI1]
+pinouts = {1 = "GND", 2 = "A", 3 = "B", 4 = "SW", 5 = "L", 6 = "R"}
+
+[pinouts.J_KEY1]
+pin_groups = {Sleeve = ["S", "R2"], Tip = ["T"], Ring = ["R1"]}
+pinouts = {T = "DIT", R1 = "DAH", S = "GND"}
+
+[pinouts.J_OLED1]
+pinouts = {1 = "GND", 2 = "3V1", 3 = "SDA", 4 = "SCL"}
+
+[pinouts.TP_BOOT0]
+legends = {1 = "BOOT0"}
+
+[pinouts.TP_FLT1]
+legends = {1 = "FLT"}
+
+[pinouts.TP_GND1]
+legends = {1 = "GND"}
+
+[pinouts.TP_RAIL1]
+legends = {1 = "3V1!GND"}
+
+[pinouts.TP_VPA1]
+legends = {1 = "PA ENV"}
+
+[pinouts.TP_VREF1]
+legends = {1 = "VREF HI-Z"}
+
+[pinouts.TP_CLK2_1]
+legends = {1 = "CLK2 HI-Z"}
+
+[pinouts.TP_GATE1]
+legends = {1 = "GATE HI-Z"}
+
+[pinouts.TP_I_OUT1]
+legends = {1 = "I_OUT HI-Z"}
+
+[pinouts.TP_Q_OUT1]
+legends = {1 = "Q_OUT HI-Z"}
+
+[pinouts.TP_LO_I1]
+legends = {1 = "LO_I HI-Z"}
+
+[pinouts.TP_LO_Q1]
+legends = {1 = "LO_Q HI-Z"}
+
+[pinouts.TP_PA_OUT1]
+legends = {1 = "!RF 8Ω"}
+
+[pinouts.TP_RX_BPF1]
+legends = {1 = "BPF HI-Z"}
+
+[pinouts.TP_RF_GND1]
+legends = {1 = "RF GND"}
+
+[pinouts.TP_ANT1]
+legends = {1 = "!RF 50Ω"}
+
+[pinouts.TP_5V1]
+legends = {1 = "5V!GND"}
+
+[pinouts.PAD_DIT1]
+legends = {1 = "DIT"}
+
+[pinouts.PAD_KEY1]
+legends = {1 = "KEY"}
+
+[pinouts.PAD_DAH1]
+legends = {1 = "DAH"}
+
+[pinouts.C_TANK_EXT1]
+legends = {1 = "C_TANK_EXT1 240p"}
+
+[pinouts.C_TANK_TRIM1]
+legends = {1 = "C_TANK_TRIM1 TRIM"}
+
+[pinouts.L_MATCH1]
+legends = {1 = "L_MATCH1 150n"}
+
+[pinouts.L_MATCH2]
+legends = {1 = "L_MATCH2 220n"}
+
+[pinouts.C_MATCH1]
+legends = {1 = "C_MATCH1 560p"}
+
+[pinouts.C_LPF_S1]
+legends = {1 = "C_LPF_S1 27p"}
+
+[pinouts.C_LPF_P1]
+legends = {1 = "C_LPF_P1 TRIM"}
+
+[pinouts.L_LPF_S2]
+legends = {1 = "L_LPF_S2 68n"}
+
+[pinouts.C_LPF_P2]
+legends = {1 = "C_LPF_P2 430p"}
+
+[pinouts.C_LPF_S3]
+legends = {1 = "C_LPF_S3 910p"}
+
+[pinouts.L_LPF_S4]
+legends = {1 = "L_LPF_S4 270n"}
+
+[pinouts.C_LPF_P4]
+legends = {1 = "C_LPF_P4 47p"}
+
+[pinouts.C_LPF_S5]
+legends = {1 = "C_LPF_S5 360p"}
+
+[pinouts.C_BPF1]
+legends = {1 = "C_BPF1 1.5n"}
+
+[pinouts.L_BPF1]
+legends = {1 = "L_BPF1 82n"}
+
+[pinouts.C_BPF2]
+legends = {1 = "C_BPF2 1.5n"}
+
+[pinouts.C_TAY_I1]
+legends = {1 = "C_TAY_I1 2.2n"}
+
+[pinouts.C_TAY_I2]
+legends = {1 = "C_TAY_I2 2.2n"}
+
+[pinouts.C_TAY_Q1]
+legends = {1 = "C_TAY_Q1 2.2n"}
+
+[pinouts.C_TAY_Q2]
+legends = {1 = "C_TAY_Q2 2.2n"}
+[spice.models]
+D_LED = "D(Is=1e-18 N=1.8 Rs=5)"
+D_BAT54 = "D(Is=1e-7 N=1.05 Rs=2 Bv=30 Ibv=1e-5)"
+D_SMAJ15A = "D(Is=1e-9 N=1.5 Rs=0.2 Bv=16.7 Ibv=1e-3 Cjo=35p Vj=0.7 M=0.33)"
+
+[spice.benches.ac]
+analysis = ".ac dec 200 100 100Meg"
+sources = ["Vref VREF 0 DC 1.55", "Vrail RAIL 0 DC 3.1", "Vtx tx 0 AC 2", "Rtx tx N_LPF 7.83", "Rant ANT_NODE 0 50", "Vrx_bb I_P_TAY VREF AC 1m", "Vrxb_bb I_N_TAY VREF AC 0", "Eopa N_I_FB VREF N_I_OPA N_I_MINUS 1e5", "Vbus VBUS 0 AC 1", "Refuse VBUS_F VBUS_PROT 0.03", "Rbuck3v1 VBUS_PROT 3V1 0.1", "R3v1 3V1 RAIL 0.05", "Rpll PLL_VDD 0 150", "Vaud PWM_AUD 0 AC 1"]
+
+[spice.benches.ac.checks]
+"TX LPF 20m loss" = {metric = "ac_gain_min", node = "ANT_NODE", f_hz = 14175000.0, offset_db = -8.052, min = -1.5}
+"TX LPF 3f0 rejection" = {metric = "ac_diff_min", node = "ANT_NODE", f1_hz = 14175000.0, f2_hz = 42525000.0, min = 35.0}
+"Baseband AA 48kHz roll-off" = {metric = "ac_diff_min", node = "N_I_OUT", f1_hz = 1000.0, f2_hz = 48000.0, min = 20.0}
+"USB/Buck PSRR on PLL_VDD" = {metric = "ac_atten_min", node = "PLL_VDD", f_hz = 1500000.0, min = 60.0}
+"PWM audio 62.5kHz rejection" = {metric = "ac_diff_min", node = "N_AUD2", f1_hz = 1000.0, f2_hz = 62500.0, min = 35.0}
+
+[spice.benches.dc]
+analysis = ".op"
+sources = ["Vrail RAIL 0 DC 3.1", "Vtxled LED_TX_CTRL 0 DC 3.1", "Vrxled LED_RX_CTRL 0 DC 3.1", "Vpa_nom VPA 0 DC 12.0", "Vbus_uv VBUS_PROT 0 DC 4.35", "Iov N_I_OUT 0 DC -5m"]
+
+[spice.benches.dc.checks]
+"TX LED current" = {metric = "dc_curr_range", src = "i(vtxled)", min = 0.001, max = 0.01}
+"RX LED current" = {metric = "dc_curr_range", src = "i(vrxled)", min = 0.001, max = 0.01}
+"Drain detector at 12V" = {metric = "dc_node_range", node = "n_dd", min = 1.0, max = 1.2}
+"eFuse UVLO at 4.35V" = {metric = "dc_node_range", node = "u12_uvlo", min = 1.15, max = 1.25}
+"3.1V buck FB" = {metric = "dc_node_range", node = "fb_3v1", min = 0.58, max = 0.62}
+"Schottky clamp on 5mA fault" = {metric = "dc_node_max", node = "n_i_out", max = 3.65}
+
+[spice.benches.env]
+analysis = ".ac dec 200 100 10Meg"
+sources = ["Vsw SW_BUCK 0 AC 1", "Rpa VPA 0 20.6"]
+
+[spice.benches.env.checks]
+"VPA envelope droop" = {metric = "ac_gain_min", node = "VPA", f_hz = 2700.0, offset_db = 0.0, min = -1.0}
+"VPA envelope phase lag" = {metric = "ac_phase_max", node = "VPA", f_hz = 2700.0, max = 25.0}
+
+[spice.benches.tran]
+analysis = ".tran 0.2n 1.5u 1.0u uic"
+sources = ["Vvpa VPA 0 DC 4.85", "Vdrv GATE_5V 0 PULSE(0 5 0 2n 2n 33n 70.55n)", "Cstr U5_DRAIN 0 2.5e-12", "Coss U5_DRAIN SENSE_POS 12e-12", "Ciss NGA SENSE_POS 14e-12", "Crss U5_DRAIN NGA 0.1e-12", "Lg NGA nga_i 3.5e-9", "Spa U5_DRAIN SENSE_POS nga_i SENSE_POS SW_G", "Rtx N_TANK_OUT N_LPF 0.1", "Rant ANT_NODE 0 50", ".model SW_G SW(Vt=2.2 Vh=0.1 Ron=0.52 Roff=1Meg)"]
+
+[spice.benches.tran.checks]
+"PA peak drain" = {metric = "tran_max", expr = "v(u5_drain)", max = 85.0}
+"PA gate VHF ringing" = {metric = "tran_diff_max", pos = "v(nga_i)", neg = "v(sense_pos)", max = 5.75}
+
+[footprints."Custom:CapTouch_Pad_11x9.5mm"]
+courtyard_mm = [11.0, 8.0]
+dnp = true
+
+[footprints."Custom:CapTouch_Pad_11x9.5mm".pads]
+1 = {shape = "roundrect", radius_ratio = 0.15, x_mm = 0.0, y_mm = 0.0, w_mm = 11.0, h_mm = 8.0, solder_mask = true}
+
+[footprints."Custom:Speaker_SMD_15x6mm_HDR-150632RA-13P"]
+courtyard_mm = [15.5, 6.5]
+
+[footprints."Custom:Speaker_SMD_15x6mm_HDR-150632RA-13P".pads]
+a = {shape = "rect", x_mm = -6.4, y_mm = 0.0, w_mm = 2.2, h_mm = 3.2}
+b = {shape = "rect", x_mm = 6.4, y_mm = 0.0, w_mm = 2.2, h_mm = 3.2}
+
+[footprints."Custom:EPC2037_BGA4_0.9x0.9mm_P0.4mm"]
+courtyard_mm = [1.4, 1.4]
+pin_alias = {G = "A1", S = "A2", D = "B1"}
+
+[footprints."Custom:EPC2037_BGA4_0.9x0.9mm_P0.4mm".pads]
+A1 = {shape = "circle", x_mm = -0.2, y_mm = -0.2, w_mm = 0.22, h_mm = 0.22}
+A2 = {shape = "circle", x_mm = 0.2, y_mm = -0.2, w_mm = 0.22, h_mm = 0.22}
+B1 = {shape = "circle", x_mm = -0.2, y_mm = 0.2, w_mm = 0.22, h_mm = 0.22}
+B2 = {shape = "circle", x_mm = 0.2, y_mm = 0.2, w_mm = 0.22, h_mm = 0.22}
+
+[footprints."Custom:LGA-5_MD-LRA371-H20"]
+courtyard_mm = [4.2, 3.4]
+
+[footprints."Custom:LGA-5_MD-LRA371-H20".pads]
+1 = {shape = "rect", x_mm = -1.15, y_mm = -0.75, w_mm = 0.65, h_mm = 0.65}
+2 = {shape = "rect", x_mm = 1.15, y_mm = -0.75, w_mm = 0.65, h_mm = 0.65}
+3 = {shape = "rect", x_mm = 1.15, y_mm = 0.75, w_mm = 0.65, h_mm = 0.65}
+4 = {shape = "rect", x_mm = -1.15, y_mm = 0.75, w_mm = 0.65, h_mm = 0.65}
+5 = {shape = "rect", x_mm = 0.0, y_mm = 0.0, w_mm = 1.1, h_mm = 1.1}
+
+[footprints."Custom:BLE2U-C-ANT_13.5x9.5mm"]
+courtyard_mm = [10.5, 14.5]
+
+[footprints."Custom:BLE2U-C-ANT_13.5x9.5mm".pads]
+1 = {shape = "rect", x_mm = -4.5, y_mm = -2.5, w_mm = 1.4, h_mm = 0.55}
+2 = {shape = "rect", x_mm = -4.5, y_mm = -1.55, w_mm = 1.4, h_mm = 0.55}
+3 = {shape = "rect", x_mm = -4.5, y_mm = -0.6, w_mm = 1.4, h_mm = 0.55}
+4 = {shape = "rect", x_mm = -4.5, y_mm = 0.35, w_mm = 1.4, h_mm = 0.55}
+5 = {shape = "rect", x_mm = -4.5, y_mm = 1.3, w_mm = 1.4, h_mm = 0.55}
+6 = {shape = "rect", x_mm = -4.5, y_mm = 2.25, w_mm = 1.4, h_mm = 0.55}
+7 = {shape = "rect", x_mm = -4.5, y_mm = 3.2, w_mm = 1.4, h_mm = 0.55}
+8 = {shape = "rect", x_mm = -4.5, y_mm = 4.15, w_mm = 1.4, h_mm = 0.55}
+9 = {shape = "rect", x_mm = -4.5, y_mm = 5.1, w_mm = 1.4, h_mm = 0.55}
+10 = {shape = "rect", x_mm = -4.5, y_mm = 6.05, w_mm = 1.4, h_mm = 0.55}
+11 = {shape = "rect", x_mm = -1.65, y_mm = 6.55, w_mm = 0.55, h_mm = 1.4}
+12 = {shape = "rect", x_mm = -0.55, y_mm = 6.55, w_mm = 0.55, h_mm = 1.4}
+13 = {shape = "rect", x_mm = 0.55, y_mm = 6.55, w_mm = 0.55, h_mm = 1.4}
+14 = {shape = "rect", x_mm = 1.65, y_mm = 6.55, w_mm = 0.55, h_mm = 1.4}
+15 = {shape = "rect", x_mm = 4.5, y_mm = 6.05, w_mm = 1.4, h_mm = 0.55}
+16 = {shape = "rect", x_mm = 4.5, y_mm = 5.1, w_mm = 1.4, h_mm = 0.55}
+17 = {shape = "rect", x_mm = 4.5, y_mm = 4.15, w_mm = 1.4, h_mm = 0.55}
+18 = {shape = "rect", x_mm = 4.5, y_mm = 3.2, w_mm = 1.4, h_mm = 0.55}
+19 = {shape = "rect", x_mm = 4.5, y_mm = 2.25, w_mm = 1.4, h_mm = 0.55}
+20 = {shape = "rect", x_mm = 4.5, y_mm = 1.3, w_mm = 1.4, h_mm = 0.55}
+21 = {shape = "rect", x_mm = 4.5, y_mm = 0.35, w_mm = 1.4, h_mm = 0.55}
+22 = {shape = "rect", x_mm = 4.5, y_mm = -0.6, w_mm = 1.4, h_mm = 0.55}
+23 = {shape = "rect", x_mm = 4.5, y_mm = -1.55, w_mm = 1.4, h_mm = 0.55}
+24 = {shape = "rect", x_mm = 4.5, y_mm = -2.5, w_mm = 1.4, h_mm = 0.55}
+
+[footprints."Custom:Jack_3.5mm_CUI_SJ-43516-SMT"]
+courtyard_mm = [12.5, 6.2]
+pin_alias = {S = "1", T = "2", R1 = "3", R2 = "4", SW = "5"}
+
+[footprints."Custom:Jack_3.5mm_CUI_SJ-43516-SMT".pads]
+1 = {shape = "rect", x_mm = -5.5, y_mm = -3.2, w_mm = 1.6, h_mm = 1.8}
+2 = {shape = "rect", x_mm = 5.5, y_mm = -3.2, w_mm = 1.6, h_mm = 1.8}
+3 = {shape = "rect", x_mm = 2.0, y_mm = 3.2, w_mm = 1.6, h_mm = 1.8}
+4 = {shape = "rect", x_mm = -2.0, y_mm = 3.2, w_mm = 1.6, h_mm = 1.8}
+5 = {shape = "rect", x_mm = 5.5, y_mm = 3.2, w_mm = 1.6, h_mm = 1.8}
+
+[footprints."Custom:TestPoint_Inline_0.9x1.1mm"]
+courtyard_mm = [3.6, 3.2]
+
+[footprints."Custom:TestPoint_Inline_0.9x1.1mm".pads]
+1 = {shape = "roundrect", radius_ratio = 0.2, x_mm = 0.0, y_mm = 0.0, w_mm = 0.9, h_mm = 1.1, solder_mask = true}
+[global_sourcing.C45338530]
+mpn = "STM32U375CEU6"
+package = "UFQFPN-48"
+title = "STM32U375CEU6 Cortex-M33 MCU (JLCPCB Global Sourcing)"
+
+[global_sourcing.C4992780]
+mpn = "SJ-43516-SMT-TR"
+package = "SMD"
+title = "CUI SJ-43516-SMT-TR 3.5mm 4-Pole TRRS Jack (JLCPCB Global Sourcing)"
+
+[global_sourcing.C5362207]
+mpn = "EPC2037"
+package = "BGA-4"
+title = "EPC2037 100V eGaN FET (JLCPCB Global Sourcing + X-Ray)"
+
+[global_sourcing.C9900146207]
+mpn = "BLE2U-C-ANT"
+package = "SMD Module"
+title = "BLE2U-C-ANT CH9143 BLE+USB Module (JLCPCB Global Sourcing)"
+
+[exceptions]
+mounting_holes = {applies_to = ["MH1", "MH2", "MH3", "MH4"], skip = ["netlist", "schematic", "bom", "cpl", "lcsc", "silkscreen", "macro", "spice"]}
+bare_testpoints = {applies_to = ["TP_BOOT0", "TP_FLT1", "TP_GND1", "TP_RAIL1", "TP_VPA1", "TP_VREF1", "TP_CLK2_1", "TP_GATE1", "TP_I_OUT1", "TP_Q_OUT1", "TP_LO_I1", "TP_LO_Q1", "TP_RX_BPF1", "TP_RF_GND1", "TP_PA_OUT1", "TP_ANT1", "TP_5V1"], skip = ["cpl", "lcsc", "spice", "silkscreen"]}
+captouch_paddles = {applies_to = ["PAD_DIT1", "PAD_KEY1", "PAD_DAH1"], skip = ["cpl", "lcsc", "spice"]}
+usb_esd_unmodeled = {applies_to = ["D_CC_ESD1", "D_USB_ESD1"], skip = ["spice"]}

@@ -1,0 +1,354 @@
+# ============================================================================
+# V1.net — Validation Netlist
+# Revision 40N
+#
+# Generated from V4.net by prefix substitution (U1 -> U1A, etc.) and
+# adapter package designators. Electrically identical to V4.net.
+# V1 J1 = USB-C 16-pin, same as V4. Micro-B and 2-pin removed.
+#
+# Adapters: see §4.5 for full part numbers.
+# Every pin appears in exactly one net.
+# ============================================================================
+
+
+# ----------------------------------------------------------------------------
+# USB-C POWER AND PROTECTION (V1 uses same USB-C 16-pin as V4)
+# ----------------------------------------------------------------------------
+
+VBUS:       J1A.VBUS, D6.1, FB1.1, D7.5
+VBUS_F:     FB1.2, U12A.1(IN)
+VBUS_PROT:  U12A.7(OUT), U12A.8(OUT), U8A.1(VIN), U8A.3(EN), U7A.4(VIN), U7A.1(EN), U15A.5(VCC)
+
+U12_ILIM:   U12A.3(ILIM), R_ILIM.1
+U12_UVLO:   U12A.4(EN/UVLO), R_UV1.1, R_UV2.1
+U12_DVDT:   U12A.6(dVdt), C_DVDT.1
+U12_FLT:    U12A.5(FLT), TP_FLT.1
+
+
+# ----------------------------------------------------------------------------
+# RAILS AND REGULATION
+# ----------------------------------------------------------------------------
+
+3V1:        U8A.5(SW), Llogic.1
+
+RAIL:       Llogic.2, U1A.VDD, U2A.1(VDD), U2A.7(VDDO), U3.5(VCC), U4.16(VCC),
+            U9.8(V+), U10A.5(V+), U11A.2(VDD), U13A.5(VCC), U14.8(VDD),
+            RpuS.1, RpuD.1, R_ocp1.1, R_bias_mic.2,
+            DI.K, DQ.K, Ddd.K, R_vref1.1, R_pwr.1,
+            R_fb1_um3501.1, R_ol1.1, R_ol2.1, U16.10(VCC), FPC.2
+
+VPA:        Lenv.2, L_choke.1, R_dd.1, Cbulk.1, Chf.1, R_fb_top.2
+
+FB_UM3501:  U8A.4(FB), R_fb1_um3501.2, R_fb2_um3501.1
+
+
+# ----------------------------------------------------------------------------
+# U7 ENVELOPE FEEDBACK
+# ----------------------------------------------------------------------------
+
+PWM_ENV:    U1A.PA8, R_penv.1
+ENV_FILT:   R_penv.2, C_penv.1, R_env.1
+FB_NODE:    R_env.2, R_fb_top.1, R_fb_bot.1, U7A.5(FB)
+
+
+# ----------------------------------------------------------------------------
+# VREF
+# ----------------------------------------------------------------------------
+
+VREF:       R_vref1.2, R_vref2.1, C_vref.1, C_aa_i1.2, C_aa_q1.2,
+            R_bias_i.1, R_bias_q.1
+
+
+# ----------------------------------------------------------------------------
+# USB CONFIG AND DATA (V1: same USB-C, same USB mux, same CC resistors)
+# ----------------------------------------------------------------------------
+
+CC1:        J1A.CC1, D7.1
+CC1_R:      D7.6, R_cc1.1
+CC2:        J1A.CC2, D7.3
+CC2_R:      D7.4, R_cc2.1
+
+USB_DP_C:   J1A.A6(D+), J1A.B6(D+), D8.1, U16.8(D+)
+USB_DN_C:   J1A.A7(D-), J1A.B7(D-), D8.4, U16.7(D-)
+
+U16_SEL:    U16.9(S), U1A.PB12, R_sel_series.1
+
+U16_1D+_BLE: U16.1(1D+), U3.12(UD+)
+U16_1D-_BLE: U16.2(1D-), U3.13(UD-)
+U16_2D+_MCU: U16.3(2D+), U1A.PA12
+U16_2D-_MCU: U16.4(2D-), U1A.PA11
+
+
+# ----------------------------------------------------------------------------
+# BLE MODULE (V1: same module)
+# ----------------------------------------------------------------------------
+
+BLE_TX_DRV: U3.14(TXD), R_ble_uart1.1
+MCU_RX1:    R_ble_uart1.2, U1A.PA10, D_uart.A
+BLE_RX:     U3.15(RXD), U1A.PA9, R_ble_uart2.1
+BLE_UART_TX: R_ble_uart2.2, J4.2(RX)
+BLE_UART_RX: D_uart.K, J4.1(TX)
+
+BLE_MODE:   U3.24(BLE_MODE), U1A.PB0
+BLE_STA:    U3.9(BLESTA), U1A.PB13
+BLE_ANT:    U3.21(ANT), J6
+
+
+# ----------------------------------------------------------------------------
+# PLL AND CRYSTAL
+# ----------------------------------------------------------------------------
+
+XTAL_A:     X1.1, U2A.2(XA)
+XTAL_B:     X1.2, U2A.3(XB)
+
+I2C_SCL:    U2A.4(SCL), U1A.PB6, RpuS.2
+I2C_SDA:    U2A.5(SDA), U1A.PB7, RpuD.2
+
+
+# ----------------------------------------------------------------------------
+# BOOT AND DEBUG
+# ----------------------------------------------------------------------------
+
+BOOT0_PIN:  U1A.PH3, TP1.1, R_boot0.1, R_sel_series.2
+
+SWDIO:      U1A.PA13, J3.2(SWDIO)
+SWCLK:      U1A.PA14, J3.4(SWCLK)
+NRST:       U1A.NRST, J3.10(NRST)
+
+
+# ----------------------------------------------------------------------------
+# OLED UI (I2C2)
+# ----------------------------------------------------------------------------
+
+OLED_SCL:   U1A.PB10, J7.4, FPC.4, R_ol1.2
+OLED_SDA:   U1A.PB14, J7.3, FPC.3, R_ol2.2
+OLED_RES:   U1A.PB15, J7.5
+OLED_DC:    U1A.PB2, J7.6
+
+
+# ----------------------------------------------------------------------------
+# ENCODER AND MENU BUTTONS
+# ----------------------------------------------------------------------------
+
+ENC_A:      U1A.PC13, J8.2
+ENC_B:      U1A.PC14, J8.3
+ENC_SW:     U1A.PC15, J8.4
+BTN_L:      U1A.PB1, J8.5
+BTN_R:      U1A.PB9, J8.6
+
+
+# ----------------------------------------------------------------------------
+# CW EMERGENCY KEY
+# ----------------------------------------------------------------------------
+
+CW_DIT:     U1A.PB5, J9.Tip, SW_DIT.1
+CW_DAH:     U1A.PA15, J9.Ring, SW_DAH.1
+
+
+# ----------------------------------------------------------------------------
+# MEMS MICROPHONE
+# ----------------------------------------------------------------------------
+
+PDM_CLK:    U1A.PB3, U11A.3(CLK)
+PDM_DAT:    U1A.PB4, U11A.1(DATA)
+
+
+# ----------------------------------------------------------------------------
+# RF AND ANALOG
+# ----------------------------------------------------------------------------
+
+SW_BUCK:    U7A.3(SW), Lenv.1
+
+CLK2_PLL:   U2A.6(CLK2), U15A.2(A)
+GATE_5V:    U15A.4(Y), R_g_pa.1
+NGA:        R_g_pa.2, Qk.D, U5.G
+QKILL_G:    Qk.G, U10A.1(OUT)
+
+SENSE_POS:  U5.S, Rsh.1, U10A.3(IN+)
+REF_NEG:    R_ocp1.2, R_ocp2.1, U10A.4(IN-)
+
+GPIO_TR:    U1A.PB8, R_pd_tr.1, R_g_tx.1, U13A.2(IN)
+QTX_G:      R_g_tx.2, Q_TX1.G, Q_TX2.G
+INV_OUT:    U13A.4(OUT), R_g_rx.1
+QRX_G:      R_g_rx.2, Q_RX1.G, Q_RX2.G
+
+
+# ----------------------------------------------------------------------------
+# CLASS-E TANK (same passives, THT form in V1)
+# ----------------------------------------------------------------------------
+
+U5_DRAIN:   U5.D, C_tank_ext.1, C_tank_trim.1, L_choke.2, C_blk.1
+
+N_TANK_MID: C_blk.2, L_1.1
+TANK_1_MID: L_1.2, L_2.1
+TANK_2_MID: L_2.2, C_2.1
+N_TANK_OUT: C_2.2, Q_TX1.D
+
+
+# ----------------------------------------------------------------------------
+# T/R SWITCH BODY
+# ----------------------------------------------------------------------------
+
+QTX_S:      Q_TX1.S, Q_TX2.S
+N_LPF:      Q_TX2.D, Q_RX1.D, CS1.1, CP1.1, LS1.1
+QRX_S:      Q_RX1.S, Q_RX2.S
+N_BPF_IN:   Q_RX2.D, BPF_C1.1, Drx1.K, Drx2.A
+
+
+# ----------------------------------------------------------------------------
+# UNIVERSAL CELLS (same, THT T37 toroids and NP0 in V1)
+# ----------------------------------------------------------------------------
+
+UNIV_N1:    LS1.2, CS2.1, LS2.1, CP2.1
+UNIV_N2:    LS2.2, CP2.2, CS3.1, LS3.1, CP3.1
+UNIV_N3:    LS3.2, CP3.2, CS4.1, LS4.1, CP4.1
+UNIV_N4:    LS4.2, CP4.2, CS5.1, LS5.1
+LPF_OUT:    LS5.2, C_dc.1
+
+
+
+# ----------------------------------------------------------------------------
+# ANTENNA (V1: SMA THT at J5A)
+# ----------------------------------------------------------------------------
+
+ANT_NODE:   C_dc.2, D_ant.1, J5A.C
+
+
+# ----------------------------------------------------------------------------
+# RX BPF
+# ----------------------------------------------------------------------------
+
+BPF_MID:    BPF_C1.2, BPF_L1.1, BPF_C2.1
+BPF_OUT:    BPF_C2.2, U4.7(1A), U4.9(2A)
+
+Drx2_RAIL:  Drx2.K, RAIL
+
+
+# ----------------------------------------------------------------------------
+# TAYLOE MIXER (V1: SN74CBTLV3253D, SOIC-16)
+# ----------------------------------------------------------------------------
+
+T_S0:       U2A.10(CLK0), U4.14(S0)
+T_S1:       U2A.9(CLK1), U4.2(S1)
+
+I_P_TAY:    U4.6(1B1), C_tay_i1.1, C_ac_i1.1
+I_N_TAY:    U4.4(1B3), C_tay_i2.1, C_ac_i2.1
+Q_P_TAY:    U4.10(2B1), C_tay_q1.1, C_ac_q1.1
+Q_N_TAY:    U4.12(2B3), C_tay_q2.1, C_ac_q2.1
+
+
+# ----------------------------------------------------------------------------
+# ANTI-ALIAS FILTER
+# ----------------------------------------------------------------------------
+
+I_AA_IN:    C_ac_i1.2, R_aa_i1.1
+I_AA_NEG:   C_ac_i2.2, R_aa_i3.1
+N_I1:       R_aa_i1.2, R_aa_i5.1, C_aa_i1.1
+N_I_OPA:    R_aa_i5.2, C_aa_i2.1, U14.3(IN+_A), R_bias_i.2
+N_I_MINUS:  R_aa_i3.2, R_aa_i4.1, C_aa_i3.1, U14.2(IN-_A)
+N_I_FB:     R_aa_i4.2, C_aa_i3.2, U14.1(OUT_A), C_aa_i2.2, R_aa_i6.1
+N_I_OUT:    R_aa_i6.2, C_aa_i4.1, U1A.PA0, DI.A
+
+Q_AA_IN:    C_ac_q1.2, R_aa_q1.1
+Q_AA_NEG:   C_ac_q2.2, R_aa_q3.1
+N_Q1:       R_aa_q1.2, R_aa_q5.1, C_aa_q1.1
+N_Q_OPA:    R_aa_q5.2, C_aa_q2.1, U14.5(IN+_B), R_bias_q.2
+N_Q_MINUS:  R_aa_q3.2, R_aa_q4.1, C_aa_q3.1, U14.6(IN-_B)
+N_Q_FB:     R_aa_q4.2, C_aa_q3.2, U14.7(OUT_B), C_aa_q2.2, R_aa_q6.1
+N_Q_OUT:    R_aa_q6.2, C_aa_q4.1, U1A.PA1, DQ.A
+
+
+# ----------------------------------------------------------------------------
+# ADC INPUT PROTECTION
+# ----------------------------------------------------------------------------
+
+
+
+# ----------------------------------------------------------------------------
+# DRAIN DETECTOR
+# ----------------------------------------------------------------------------
+
+N_DD:       R_dd.2, R_da.1, Ddd.A, U1A.PA2
+
+
+# ----------------------------------------------------------------------------
+# AUDIO AND TRRS
+# ----------------------------------------------------------------------------
+
+PWM_AUD:    U1A.PA6, Rp1.1
+N_AUD1:     Rp1.2, C_aud_p1.1, Rp2.1
+N_AUD2:     Rp2.2, C_aud_p2.1, U9.3(IN+_A), U9.5(IN+_B)
+
+OUT_A:      U9.1(OUT_A), U9.2(IN-_A), R_aud_l.1
+J2_TIP:     R_aud_l.2, J2.2(Tip)
+J2_SW:      J2.5(SW), Y1.a
+
+OUT_B:      U9.7(OUT_B), U9.6(IN-_B), R_aud_r.1
+J2_RING1:   R_aud_r.2, J2.3(Ring1)
+
+J2_SLEEVE:  J2.1(Sleeve), R_bias_mic.1, Ccpl.1
+MIC_ADC_IN: Ccpl.2, U1A.PA4
+
+
+# ----------------------------------------------------------------------------
+# LEDS
+# ----------------------------------------------------------------------------
+
+LED_PWR_AN:  R_pwr.2, D_LED_PWR.A
+
+LED_TX_CTRL: U1A.PA5, R_tx.1
+LED_TX_AN:   R_tx.2, D_LED_TX.A
+
+LED_RX_CTRL: U1A.PA7, R_rx.1
+LED_RX_AN:   R_rx.2, D_LED_RX.A
+
+
+# ----------------------------------------------------------------------------
+# GROUND (all pins directly, no aliases)
+# ----------------------------------------------------------------------------
+
+GND:        J1A.GND, J1A.SH, J3.GND, J4.3, J2.4(Ring2), J7.1, J8.1, FPC.1,
+            SW_DIT.2, SW_DAH.2, J9.Sleeve,
+            U1A.VSS, U2A.8, U3.GND, U4.8, U4.1(1OE), U4.15(2OE),
+            U7A.2, U8A.2, U9.4, U10A.2, U11A.4(SELECT), U11A.5(GND),
+            U12A.2(GND), U12A.9(PAD),
+            U13A.3, U14.4, U15A.1(OE), U15A.3(GND),
+            D6.2, D7.2, D8.3, D8.8, U16.5(GND), U16.6(OE),
+            Qk.S, Rsh.2, R_cc1.2, R_cc2.2,
+            C_penv.2, R_fb_bot.2,
+            R_ocp2.2, R_da.2, R_pd_tr.2,
+            Cbulk.2, Chf.2, R_boot0.2,
+            C_tank_ext.2, C_tank_trim.2,
+            CS1.2, CP1.2, CS2.2, CS3.2, CS4.2, CS5.2,
+            Drx1.A,
+            C_tay_i1.2, C_tay_i2.2, C_tay_q1.2, C_tay_q2.2,
+            BPF_L1.2,
+            C_aa_i4.2, C_aa_q4.2,
+            R_vref2.2, C_vref.2,
+            C_aud_p1.2, C_aud_p2.2,
+            Y1.b, D_ant.2,
+            R_fb2_um3501.2,
+            R_ILIM.2, R_UV2.2, C_DVDT.2,
+            D_LED_PWR.K, D_LED_TX.K, D_LED_RX.K
+
+
+# ============================================================================
+# V1-SPECIFIC NOTES
+# ============================================================================
+#
+# - U1A is the UFQFPN48 → DIP-48 adapter; pin numbers refer to the adapter,
+#   not the QFN package. Adapter datasheet governs.
+# - U2A is the MSOP-10 → DIP-10 adapter.
+# - U4 is SN74CBTLV3253D, SOIC-16, direct hand-solder.
+# - U5 is EPC2037 on a BGA-4 → DIP-4 carrier.
+# - U7A/U8A/U10A/U11A/U12A/U13A/U15A are DIP adapter equivalents.
+# - J1A is USB-C 16-pin, same part as V4. USB data, CC, DFU all retained.
+# - J5A is SMA THT (not U.FL).
+# - All passive values, RF band parts, and pin functions are identical
+#   to V4.net.
+# - Rev 40M: V1 J1 changed from micro-B/2-pin to USB-C 16-pin. Micro-B
+#   and 2-pin options removed entirely.
+#
+# ============================================================================
+# END OF V1.net
+# ============================================================================

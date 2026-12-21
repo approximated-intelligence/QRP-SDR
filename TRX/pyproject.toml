@@ -1,0 +1,40 @@
+[project]
+name = "trx"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Christian Bahls", email = "asm2amqp@qb352.de" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+trx = "trx:main"
+
+[tool.ty.environment]
+extra-paths = ["./typings"]
+
+[tool.uv]
+package = false
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "black>=26.10.1",
+    "click>=8.5.1",
+    "isort>=9.0.2",
+    "markdown-it-py>=4.3.0",
+    "numpy>=2.5.5",
+    "requests>=2.34.2",
+    "ruff>=0.17.6",
+    "scipy>=1.18.1",
+    "setuptools>=84.2.1",
+    "sexpdata>=1.0.2",
+    "spicelib>=1.6.4",
+    "tomlkit>=0.15.3",
+    "ty>=1.0.0",
+]
