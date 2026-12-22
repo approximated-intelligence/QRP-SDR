@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+# coding: utf-8
 
 # In[1]:
 
@@ -7,7 +8,10 @@ import itertools
 import time
 import warnings
 
+
 # In[2]:
+
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -23,6 +27,7 @@ from scipy.optimize import (
 )
 from scipy.signal import firwin, freqz
 from scipy.special import erfinv
+
 
 # In[3]:
 
@@ -101,9 +106,13 @@ def expand_series(
 PA_CAP_POOL = expand_series("E24", (1e-11, 1e-10, 1e-09), 4.7e-11, 1e-09)
 PA_IND_POOL = expand_series("E12", (1e-08, 1e-07), 2.7e-08, 6.8e-07)
 TRIM_PA_CEXT_MID = 1.8e-11
+V_ON_MIN = -0.3
+V_ON_MAX = 0.1
+P_DISS_MAX = 0.4
+T_J_DESIGN = 100.0
 TRIM_LPF_C1_MID = 1.8e-11
 C_BOARD_STRAY = 2.5e-12
-T2_ROPT_LOCKED = 8.05
+T2_ROPT_LOCKED = 8.0
 R_TR_PAIR = 0.1
 
 
@@ -800,6 +809,12 @@ def optimize_class_e_joint_discrete(
                 "dvdt40": dvdt40,
                 "p40": p40,
                 "eta40": eta40,
+                "pd20": r_on * float(np.trapezoid(h20["i_sw"] ** 2, h20["t"])) * f20
+                + float(dev_e_total(dev20, h20["v_turnon"])) * f20,
+                "pd40": r_on * float(np.trapezoid(h40["i_sw"] ** 2, h40["t"])) * f40
+                + float(dev_e_total(dev40, h40["v_turnon"])) * f40,
+                "ipk20": float(np.max(h20["i_sw"])),
+                "ipk40": float(np.max(h40["i_sw"])),
             }
         except Exception:
             out = {
@@ -811,6 +826,10 @@ def optimize_class_e_joint_discrete(
                 "dvdt40": 1000000000.0,
                 "p40": 0.0,
                 "eta40": 0.0,
+                "pd20": 1000000000.0,
+                "pd40": 1000000000.0,
+                "ipk20": 1000000000.0,
+                "ipk40": 1000000000.0,
             }
         cache[key] = out
         return out
@@ -840,20 +859,37 @@ def optimize_class_e_joint_discrete(
         bnds += [(6.5, 16.0)]
     x0 = np.array(x0_list)
     cons = [
-        {"type": "eq", "fun": lambda x: eval_both(x)["von20"]},
-        {"type": "eq", "fun": lambda x: eval_both(x)["von40"]},
+        {"type": "ineq", "fun": f}
+        for f in (
+            lambda x: V_ON_MAX - eval_both(x)["von20"],
+            lambda x: eval_both(x)["von20"] - V_ON_MIN,
+            lambda x: V_ON_MAX - eval_both(x)["von40"],
+            lambda x: eval_both(x)["von40"] - V_ON_MIN,
+            lambda x: -eval_both(x)["dvdt20"] * 1e-08,
+            lambda x: -eval_both(x)["dvdt40"] * 1e-08,
+        )
     ]
     if mode == "T1":
         cons += [
             {"type": "ineq", "fun": lambda x: eval_both(x)["p20"] - 1.15},
             {"type": "ineq", "fun": lambda x: eval_both(x)["p40"] - 1.15},
         ]
+    cons += [
+        {"type": "ineq", "fun": lambda x, k=k: P_DISS_MAX - eval_both(x)[f"pd{k}"]}
+        for k in ("20", "40")
+    ] + [
+        {
+            "type": "ineq",
+            "fun": lambda x, k=k: PA_SPEC["ID_MAX"] - eval_both(x)[f"ipk{k}"],
+        }
+        for k in ("20", "40")
+    ]
     t0 = time.time()
 
     def nlp_obj(x: np.ndarray) -> float:
         r = eval_both(x)
         zds_pen = 0.05 * ((r["dvdt20"] * 1e-08) ** 2 + (r["dvdt40"] * 1e-08) ** 2)
-        return -0.5 * (r["eta20"] + r["eta40"]) + zds_pen
+        return -min(r["p20"], r["p40"]) / pout_target + zds_pen
 
     sol_nlp = minimize(
         nlp_obj,
@@ -863,6 +899,10 @@ def optimize_class_e_joint_discrete(
         constraints=cons,
         options={"maxiter": 80, "ftol": 0.0001, "eps": 0.002},
     )
+    if not sol_nlp.success:
+        print(
+            f"  [OPTIMIZER FAILED] optimize_class_e_joint_discrete: minimize status={sol_nlp.status} | {sol_nlp.message}"
+        )
     print(
         f"  [{tag_full} SLSQP] success={sol_nlp.success} | msg='{sol_nlp.message}' | x*={np.round(sol_nlp.x, 2)}"
     )
@@ -871,7 +911,7 @@ def optimize_class_e_joint_discrete(
     ropt_v = float(x_star_raw.item(n_disc)) if mode == "T1" else T2_ROPT_LOCKED
     xd_star = np.array([float(x_star_raw.item(i)) for i in range(n_disc)])
     u_star = np.log(xd_star)
-    base = eval_both(x_star_raw, warmup=40, samples=200)
+    base = eval_both(x_star_raw)
     eps = 0.01
     j_von20, j_von40 = (np.zeros(n_disc), np.zeros(n_disc))
     j_dv20, j_dv40 = (np.zeros(n_disc), np.zeros(n_disc))
@@ -881,8 +921,8 @@ def optimize_class_e_joint_discrete(
         xpd, xnd = (np.exp(u_star + du), np.exp(u_star - du))
         xp = np.append(xpd, ropt_v) if mode == "T1" else xpd
         xn = np.append(xnd, ropt_v) if mode == "T1" else xnd
-        rp = eval_both(xp, warmup=40, samples=200)
-        rn = eval_both(xn, warmup=40, samples=200)
+        rp = eval_both(xp)
+        rn = eval_both(xn)
         j_von20[i] = (rp["von20"] - rn["von20"]) / (2.0 * eps)
         j_von40[i] = (rp["von40"] - rn["von40"]) / (2.0 * eps)
         j_dv20[i] = (rp["dvdt20"] - rn["dvdt20"]) * 1e-08 / (2.0 * eps)
@@ -896,10 +936,10 @@ def optimize_class_e_joint_discrete(
         ]
 
     def cap_cands(
-        center_pf: float, win: float = 0.4, with_trim: bool = False
+        center_pf: float, win: float = 0.4, with_trim: bool = False, par: int = 1
     ) -> list[tuple[float, str]]:
         raw = build_pa_cap_candidates(
-            center_pf * 1e-12, max_par=max_cap_par, window=win
+            center_pf * 1e-12, max_par=max(par, max_cap_par), window=win
         )
         out = []
         for v, lbl in raw:
@@ -912,15 +952,16 @@ def optimize_class_e_joint_discrete(
         return out
 
     pools = [
-        cap_cands(xd_star.item(0), 0.25, with_trim=True),
+        cap_cands(xd_star.item(0), 0.25, with_trim=True, par=2),
         ind_cands(xd_star.item(1), 0.35),
         ind_cands(xd_star.item(2), 0.35),
-        cap_cands(xd_star.item(3), 0.25),
+        cap_cands(xd_star.item(3), 0.25, par=2),
         cap_cands(xd_star.item(4), 0.3),
         cap_cands(xd_star.item(5), 0.3),
     ]
     if opt_dof == "B":
         pools += [ind_cands(xd_star.item(6), 0.35), ind_cands(xd_star.item(7), 0.35)]
+    pools = [sorted(p, key=lambda c: c[0]) for p in pools]
     offsets, cur = ([], 0)
     for p in pools:
         offsets.append(cur)
@@ -956,12 +997,12 @@ def optimize_class_e_joint_discrete(
                     lb.append(-np.inf)
                     ub.append(1.0)
     zvs_zds_terms = [
-        (j_von20, base["von20"], idx_sv20),
-        (j_von40, base["von40"], idx_sv40),
-        (j_dv20, base["dvdt20"] * 1e-08, idx_sdv20),
-        (j_dv40, base["dvdt40"] * 1e-08, idx_sdv40),
+        (j_von20, base["von20"], idx_sv20, V_ON_MIN, V_ON_MAX),
+        (j_von40, base["von40"], idx_sv40, V_ON_MIN, V_ON_MAX),
+        (j_dv20, base["dvdt20"] * 1e-08, idx_sdv20, -np.inf, 0.0),
+        (j_dv40, base["dvdt40"] * 1e-08, idx_sdv40, -np.inf, 0.0),
     ]
-    for j_vec, ref_val, idx_s in zvs_zds_terms:
+    for j_vec, ref_val, idx_s, lo, hi in zvs_zds_terms:
         r_pos, r_neg = (np.zeros(n_vars), np.zeros(n_vars))
         for i, p in enumerate(pools):
             du_vec = np.log(np.array([val for val, _ in p], dtype=float)) - u_star.item(
@@ -973,10 +1014,10 @@ def optimize_class_e_joint_discrete(
         r_neg[idx_s] = -1.0
         rows.append(r_pos)
         lb.append(-np.inf)
-        ub.append(-ref_val)
+        ub.append(hi - ref_val)
         rows.append(r_neg)
         lb.append(-np.inf)
-        ub.append(ref_val)
+        ub.append(ref_val - lo)
     integrality = np.ones(n_vars)
     integrality[idx_sv20:] = 0
     ub_vars = np.ones(n_vars)
@@ -987,11 +1028,105 @@ def optimize_class_e_joint_discrete(
         bounds=Bounds(np.zeros(n_vars), ub_vars),
         constraints=LinearConstraint(np.array(rows), lb, ub),
     )
+    if not sol_mip.success:
+        print(
+            f"  [OPTIMIZER FAILED] optimize_class_e_joint_discrete: milp status={sol_mip.status} | {sol_mip.message}"
+        )
+    if sol_mip.success:
+        print(
+            f"  [{tag_full} MILP] slacks outside the window: V_on20={sol_mip.x[idx_sv20]:.4f} V, V_on40={sol_mip.x[idx_sv40]:.4f} V, dVdt20={sol_mip.x[idx_sdv20]:.4f}, dVdt40={sol_mip.x[idx_sdv40]:.4f} (1e8 V/s)"
+        )
     assert sol_mip.success, f"PA MILP failed for {tag_full}: {sol_mip.message}"
-    picks = [
-        pools[i][int(np.argmax(sol_mip.x[offsets[i] : offsets[i] + len(pools[i])]))]
+    k_best = [
+        int(np.argmax(sol_mip.x[offsets[i] : offsets[i] + len(pools[i])]))
         for i in range(n_disc)
     ]
+    lo = np.array(
+        [V_ON_MIN, V_ON_MIN, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf]
+    )
+    hi = np.array(
+        [
+            V_ON_MAX,
+            V_ON_MAX,
+            0.0,
+            0.0,
+            P_DISS_MAX,
+            P_DISS_MAX,
+            PA_SPEC["ID_MAX"],
+            PA_SPEC["ID_MAX"],
+        ]
+    )
+    scale = np.array(
+        [
+            0.1,
+            0.1,
+            1.0,
+            1.0,
+            P_DISS_MAX,
+            P_DISS_MAX,
+            PA_SPEC["ID_MAX"],
+            PA_SPEC["ID_MAX"],
+        ]
+    )
+    pick_cache: dict[tuple[int, ...], tuple[float, np.ndarray]] = {}
+
+    def pick_score(k: list[int]) -> tuple[float, np.ndarray]:
+        if tuple(k) not in pick_cache:
+            r = eval_both(
+                np.array(
+                    [pools[i][k[i]][0] for i in range(n_disc)]
+                    + ([ropt_v] if mode == "T1" else [])
+                ),
+                warmup=15,
+                samples=80,
+            )
+            c = np.array(
+                [
+                    r["von20"],
+                    r["von40"],
+                    r["dvdt20"] * 1e-08,
+                    r["dvdt40"] * 1e-08,
+                    r["pd20"],
+                    r["pd40"],
+                    r["ipk20"],
+                    r["ipk40"],
+                ]
+            )
+            viol = float(np.sum(np.maximum(0.0, np.maximum(lo - c, c - hi)) / scale))
+            pick_cache[tuple(k)] = (
+                1000.0 + viol if viol > 0 else -min(r["p20"], r["p40"]),
+                c,
+            )
+        return pick_cache[tuple(k)]
+
+    improved = True
+    while improved:
+        improved = False
+        trials = [
+            k_best[:i] + [k_best[i] + d] + k_best[i + 1 :]
+            for i in range(n_disc)
+            for d in (-1, 1)
+            if 0 <= k_best[i] + d < len(pools[i])
+        ]
+        if share_ind_reel:
+            trials = [t for t in trials if t[1] == t[2]] + [
+                t[:1] + [t[1] + d, t[2] + d] + t[3:]
+                for t in [k_best]
+                for d in (-1, 1)
+                if 0 <= t[1] + d < len(pools[1]) and 0 <= t[2] + d < len(pools[2])
+            ]
+        best = min(trials, key=lambda t: pick_score(t)[0])
+        if pick_score(best)[0] < pick_score(k_best)[0] - 1e-06:
+            k_best, improved = (best, True)
+    score, cons = pick_score(k_best)
+    if score >= 1000.0:
+        print(
+            f"  [OPTIMIZER FAILED] optimize_class_e_joint_discrete: no pick near the MILP solution meets the ODE constraints | violation={score - 1000.0:.3f}"
+        )
+    print(
+        f"  [{tag_full} ODE pick] ODE runs={len(pick_cache)} | P_min={-score:.3f} W | V_on={np.round(cons[:2], 3)} V | P_diss={np.round(cons[4:6], 3)} W | I_pk={np.round(cons[6:], 2)} A"
+    )
+    picks = [pools[i][k_best[i]] for i in range(n_disc)]
     c_v, c_lbl = (picks[0][0] * 1e-12, picks[0][1])
     l1_v, l1_lbl = (picks[1][0] * 1e-09, picks[1][1])
     l2_v, l2_lbl = (picks[2][0] * 1e-09, picks[2][1])
@@ -1372,6 +1507,19 @@ def eval_abcd_vec(
 # In[32]:
 
 
+def bnetza_dbc(f0: float, n_harm: int) -> np.ndarray:
+    f_mhz = np.arange(2, 2 + n_harm) * f0 / 1000000.0
+    return -np.select(
+        [f_mhz < 1.7, f_mhz <= 35.0, f_mhz <= 50.0, f_mhz <= 1000.0],
+        [60.0, 40.0, 40.0 + 129.1 * np.log10(np.maximum(f_mhz, 35.0) / 35.0), 60.0],
+        50.0,
+    )
+
+
+def spur_limits(f0: float, n_harm: int, fcc_limit: float) -> np.ndarray:
+    return np.minimum(fcc_limit, bnetza_dbc(f0, n_harm))
+
+
 def eval_lpf_band(
     topo: str,
     x_vec: np.ndarray | list[float],
@@ -1401,7 +1549,9 @@ def eval_lpf_band(
     row_s11 = next(iter(s11))
     s21_f0, _, _, *s21_harm = list(row_s21)
     s11_f0, s11_lo, s11_hi, *_ = list(row_s11)
-    margins = [fcc_limit - (hl + float(sh)) for hl, sh in zip(harm_dbc, s21_harm)]
+    margins = spur_limits(f0, len(harm_dbc), fcc_limit) - (
+        np.asarray(harm_dbc) + np.asarray(s21_harm, dtype=float)
+    )
     return (
         float(s21_f0),
         float(s11_f0),
@@ -1443,7 +1593,9 @@ def run_lpf_mc(
     s21_db, s11_db = eval_abcd_vec(
         topo, x_mc, freqs, zs=zs, zl=zl, q_l=q_l, ideal=ideal, parasitic=parasitic
     )
-    margins = fcc_limit - (np.asarray(harm_dbc)[None, :] + s21_db[:, 1:])
+    margins = spur_limits(f0, len(harm_dbc), fcc_limit)[None, :] - (
+        np.asarray(harm_dbc)[None, :] + s21_db[:, 1:]
+    )
     return (
         float(np.max(s11_db[:, 0])),
         float(np.min(s21_db[:, 0])),
@@ -1510,22 +1662,18 @@ def solve_joint_lpf_mip(
     ):
         lo_arr = np.array(
             [
-                (
-                    (fixed_inds[i] if fixed_inds is not None else ind_base.min())
-                    if ind
-                    else cap_base.min() + (TRIM_LPF_C1_MID if i == 0 else 0.0)
-                )
+                (fixed_inds[i] if fixed_inds is not None else ind_base.min())
+                if ind
+                else cap_base.min() + (TRIM_LPF_C1_MID if i == 0 else 0.0)
                 for i, ind in enumerate(is_ind)
             ]
         )
         hi_arr = np.array(
             [
-                (
-                    (fixed_inds[i] if fixed_inds is not None else ind_base.max())
-                    if ind
-                    else max_caps_per_node * cap_base.max()
-                    + (TRIM_LPF_C1_MID if i == 0 else 0.0)
-                )
+                (fixed_inds[i] if fixed_inds is not None else ind_base.max())
+                if ind
+                else max_caps_per_node * cap_base.max()
+                + (TRIM_LPF_C1_MID if i == 0 else 0.0)
                 for i, ind in enumerate(is_ind)
             ]
         )
@@ -1543,11 +1691,9 @@ def solve_joint_lpf_mip(
         c_pool = np.array(c_cands)
         c1_pool = c_pool + TRIM_LPF_C1_MID
         c1_lbls = [
-            (
-                f"{lbl}+trim({fmt_eng(TRIM_LPF_C1_MID, 'F')})"
-                if TRIM_LPF_C1_MID > 0
-                else lbl
-            )
+            f"{lbl}+trim({fmt_eng(TRIM_LPF_C1_MID, 'F')})"
+            if TRIM_LPF_C1_MID > 0
+            else lbl
             for lbl in c_lbls
         ]
 
@@ -1711,6 +1857,10 @@ def solve_joint_lpf_mip(
             method="Nelder-Mead",
             options={"maxiter": 8000, "xatol": 1e-05, "fatol": 0.0001},
         )
+        if not res_nlp.success:
+            print(
+                f"  [OPTIMIZER FAILED] solve_single_or_coupled_milp: minimize status={res_nlp.status} | {res_nlp.message}"
+            )
         x_star = np.clip(unpack(res_nlp.x), lo_b, hi_b)
         u_star = np.log(x_star)
         _, s11_star_a, _, _, _ = eval_lpf_band(
@@ -2010,6 +2160,10 @@ def solve_joint_lpf_mip(
                 constraints=LinearConstraint(np.array(rows), lb, ub),
             )
             if not sol.success:
+                print(
+                    f"  [OPTIMIZER FAILED] solve_single_or_coupled_milp: milp status={sol.status} | {sol.message}"
+                )
+            if not sol.success:
                 break
             v = np.round(sol.x[:idx_s11_a]).astype(int)
             x_d, lbl_d = ([], [])
@@ -2256,15 +2410,23 @@ def plot_joint_lpf_uq(
             for n in range(1, 6):
                 ax1.axvline(n * f0 / 1000000.0, color="grey", ls=":", alpha=0.5)
             harm_freqs = [k * f0 / 1000000.0 for k in range(2, 2 + len(harm_dbc))]
-            req_atten = [fcc_limit - hl for hl in harm_dbc]
             ax1.scatter(
                 harm_freqs,
-                req_atten,
+                list(fcc_limit - np.asarray(harm_dbc)),
                 color="#dc2626",
                 marker="v",
                 s=85,
                 zorder=6,
-                label="FCC -43 dBc Limit",
+                label=f"FCC {fcc_limit:.0f} dBc",
+            )
+            ax1.scatter(
+                harm_freqs,
+                list(bnetza_dbc(f0, len(harm_dbc)) - np.asarray(harm_dbc)),
+                color="#7c3aed",
+                marker="^",
+                s=70,
+                zorder=6,
+                label="BNetzA Vfg 33/2007",
             )
             ax1.set(
                 xlim=(0.7 * f0 / 1000000.0, 5.5 * f0 / 1000000.0),
@@ -2316,6 +2478,7 @@ TARGET_ALIAS = -(BLOCKER_DBFS - ALIAS_THRESHOLD_DBFS)
 MAX_PASS_LOSS_DB = 0.5
 Q_MIN, Q_MAX = (0.6, 0.85)
 R_ON_TAYLOE = 5.0
+R_TAYLOE = 128.0
 C_TAYLOE_20M = 2.2e-09
 C_TAYLOE_40M = 2.0 * C_TAYLOE_20M
 C_ADC, R_ADC_SWITCH, T_ACQ = (6e-12, 0.0, 2.6e-06)
@@ -2799,6 +2962,10 @@ def rx_solve_step(
         constraints=LinearConstraint(np.array(rows), lo, hi),
     )
     if not sol.success:
+        print(
+            f"  [OPTIMIZER FAILED] rx_solve_step: milp status={sol.status} | {sol.message}"
+        )
+    if not sol.success:
         return None
     return {
         n: sel[n][int(np.argmax(sol.x[off[n] : off[n] + len(sel[n])]))] for n in RX_OPT
@@ -2916,6 +3083,10 @@ def design_passive_rc2(
         tol=1e-09,
         polish=False,
     )
+    if not res.success:
+        print(
+            f"  [OPTIMIZER FAILED] design_passive_rc2: differential_evolution status={res.status} | {res.message}"
+        )
     val = decode(res.x)
     w = rc2_worst(val)
     return (val, cls, w, rc2_viol(w) <= 1e-09)
@@ -3589,7 +3760,9 @@ def inspect_lpf_shortlist(
                         q_l=ql_b,
                         parasitic="conservative",
                     )
-                    margins = fcc_limit - (np.asarray(harm_dbc)[None, :] + s21_h[:, 1:])
+                    margins = spur_limits(f0, len(harm_dbc), fcc_limit)[None, :] - (
+                        np.asarray(harm_dbc)[None, :] + s21_h[:, 1:]
+                    )
                     mc5_stats[key, x_key] = (
                         float(np.max(s11_h[:, 0])),
                         float(np.min(margins)),
@@ -3597,21 +3770,21 @@ def inspect_lpf_shortlist(
         harm_freqs = [k * f0 / 1000000.0 for k in range(2, 2 + len(harm_dbc))]
         ax1.scatter(
             harm_freqs,
-            [fcc_limit - hl for hl in harm_dbc],
+            list(fcc_limit - np.asarray(harm_dbc)),
             color="#dc2626",
             marker="v",
-            s=80,
+            s=85,
             zorder=6,
-            label="FCC -43 dBc",
+            label=f"FCC {fcc_limit:.0f} dBc",
         )
         ax1.scatter(
             harm_freqs,
-            [bnetza_limit - hl for hl in harm_dbc],
+            list(bnetza_dbc(f0, len(harm_dbc)) - np.asarray(harm_dbc)),
             color="#7c3aed",
             marker="^",
-            s=75,
+            s=70,
             zorder=6,
-            label="BNetzA -40 dBc",
+            label="BNetzA Vfg 33/2007",
         )
         ax1.set(
             xlim=(0.7 * f0 / 1000000.0, 5.5 * f0 / 1000000.0),
@@ -3634,7 +3807,6 @@ def inspect_lpf_shortlist(
         print_title(f"{band_title} — Conservative (2.8 nH) +-2% vs +-5%C/2%L MC")
         plt.show()
     rows = []
-    shift = bnetza_limit - fcc_limit
     for key, label, _ in shortlist:
         item = lpf_combined_results.get(key)
         if item is None:
@@ -3652,11 +3824,11 @@ def inspect_lpf_shortlist(
                     "Band": band_lbl,
                     "Nom S11 (dB)": round(s11_n, 2),
                     "Nom S21 (dB)": round(s21_n, 3),
-                    "Nom FCC / BNetzA": f"+{m_fcc_n:.1f} / +{m_fcc_n + shift:.1f} dB",
+                    "Nom spur margin": f"+{m_fcc_n:.1f} dB",
                     "+-2% S11 WC": round(s11_2, 2),
-                    "+-2% FCC / BNetzA": f"+{m_fcc_2:.1f} / +{m_fcc_2 + shift:.1f} dB",
+                    "+-2% spur margin": f"+{m_fcc_2:.1f} dB",
                     "+-5%C/2%L S11 WC": round(s11_5, 2),
-                    "+-5%C/2%L FCC / BNetzA": f"+{m_fcc_5:.1f} / +{m_fcc_5 + shift:.1f} dB",
+                    "+-5%C/2%L spur margin": f"+{m_fcc_5:.1f} dB",
                 }
             )
     print(pd.DataFrame(rows).to_string(index=False))
@@ -3665,13 +3837,17 @@ def inspect_lpf_shortlist(
 # In[73]:
 
 
-def run_unified_transceiver(pa_tag: str = "T1") -> None:
+def run_unified_transceiver(pa_tag: str = "T2") -> None:
     section("1. CLASS-E EPC2037 GaN PA (BASELINE + ZVS OPTIMIZATION T1 & T2)")
     vdd, pout, f_pa = (PA_SPEC["VDD"], PA_SPEC["POUT_TARGET"], PA_SPEC["F0"])
     pgate = PA_SPEC["QG"] * PA_SPEC["VG"] * f_pa
     pgate_20 = PA_SPEC["QG"] * PA_SPEC["VG"] * F20
     pgate_40 = PA_SPEC["QG"] * PA_SPEC["VG"] * F40
     r_on_25 = PA_SPEC["RON_25"]
+    r_on_hot = r_on_25 * temperature_factor(T_J_DESIGN)
+    print(
+        f"PA simulated hot: T_J = {T_J_DESIGN:.0f} degC -> R_on = {r_on_hot:.4f} Ohm (RON_25 = {r_on_25:.3f} Ohm)"
+    )
     ana = analytical_class_e(vdd, pout, f_pa, PA_SPEC["COSS_TR"])
     print(
         f"Analytical Class-E: Ropt={ana['Ropt']:.4f} Ω | Csh={ana['Csh'] * 1000000000000.0:.2f} pF | L1={ana['L1'] * 1000000000.0:.2f} nH | L2={ana['L2'] * 1000000000.0:.2f} nH | C2={ana['C2'] * 1000000000000.0:.2f} pF"
@@ -3687,7 +3863,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
             pout,
             F20,
             F40,
-            r_on_25,
+            r_on_hot,
             pgate_20,
             pgate_40,
             max_cap_par=1,
@@ -3700,7 +3876,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
             pout,
             F20,
             F40,
-            r_on_25,
+            r_on_hot,
             pgate_20,
             pgate_40,
             max_cap_par=1,
@@ -3713,7 +3889,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
             pout,
             F20,
             F40,
-            r_on_25,
+            r_on_hot,
             pgate_20,
             pgate_40,
             max_cap_par=1,
@@ -3726,7 +3902,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
             pout,
             F20,
             F40,
-            r_on_25,
+            r_on_hot,
             pgate_20,
             pgate_40,
             max_cap_par=1,
@@ -3736,7 +3912,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
     pa_res = {
         "A": run_pa_point(
             "const",
-            r_on_25,
+            r_on_hot,
             ana["L1"],
             ana["L2"],
             ana["C2"],
@@ -3749,7 +3925,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
         ),
         "X": run_pa_point(
             "nonlin",
-            r_on_25,
+            r_on_hot,
             ana["L1"],
             ana["L2"],
             ana["C2"],
@@ -3762,7 +3938,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
         ),
         "E": run_pa_point(
             "nonlin",
-            r_on_25,
+            r_on_hot,
             ana["L1"],
             ana["L2"],
             ana["C2"],
@@ -3803,7 +3979,7 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
         for b in ("20m", "40m"):
             h = joint_res[b]["h"]
             if (
-                not -0.25 <= h["v_turnon"] <= 0.15
+                not V_ON_MIN <= h["v_turnon"] <= V_ON_MAX
                 or float(np.max(h["i_sw"])) >= PA_SPEC["ID_MAX"]
             ):
                 return False
@@ -3933,27 +4109,28 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
                 q_l_40=45.0,
             )
     inspect_lpf_shortlist(lpf_combined_results, ropt_20, ropt_40, pa_harm_wc)
+    x_bpf = float(np.sqrt((ropt_pa + R_TR_PAIR) * R_TAYLOE))
     c_bpf20 = float(
         LPF_CAP_POOL[
-            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F20 * ropt_pa)))
+            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F20 * x_bpf)))
         ]
     )
     l_bpf20 = float(
-        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - ropt_pa / (2.0 * np.pi * F20)))]
+        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - x_bpf / (2.0 * np.pi * F20)))]
     )
     s21_bpf20, z_bpf20 = rx_bpf_s21_zin(
-        F20, c_bpf20, l_bpf20, ropt_pa + R_TR_PAIR, ropt_pa, 60.0
+        F20, c_bpf20, l_bpf20, ropt_pa + R_TR_PAIR, R_TAYLOE, 60.0
     )
     c_bpf40 = float(
         LPF_CAP_POOL[
-            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F40 * ropt_pa)))
+            np.argmin(np.abs(LPF_CAP_POOL - 1.0 / (2.0 * np.pi * F40 * x_bpf)))
         ]
     )
     l_bpf40 = float(
-        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - ropt_pa / (2.0 * np.pi * F40)))]
+        LPF_IND_POOL[np.argmin(np.abs(LPF_IND_POOL - x_bpf / (2.0 * np.pi * F40)))]
     )
     s21_bpf40, z_bpf40 = rx_bpf_s21_zin(
-        F40, c_bpf40, l_bpf40, ropt_pa + R_TR_PAIR, ropt_pa, 45.0
+        F40, c_bpf40, l_bpf40, ropt_pa + R_TR_PAIR, R_TAYLOE, 45.0
     )
     print(
         f"RX BPF (C-L-C T): 20m S21={s21_bpf20:.2f} dB, Zout={z_bpf20:.2f} Ω | 40m S21={s21_bpf40:.2f} dB, Zout={z_bpf40:.2f} Ω"
@@ -4094,3 +4271,4 @@ def run_unified_transceiver(pa_tag: str = "T1") -> None:
 
 if __name__ == "__main__":
     run_unified_transceiver()
+
