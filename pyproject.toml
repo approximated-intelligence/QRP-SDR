@@ -27,6 +27,8 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.2",
     "jupytext>=1.19.7",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
     "ruff>=0.17.6",
     "ty>=1.0.0",
 ]

@@ -1,0 +1,30 @@
+exclude: ^attic/
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-lint
+        name: ruff lint (auto-fix)
+        entry: ruff check --fix --extend-select I001,UP034
+        language: system
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        language: system
+        types: [python]
+
+      - id: ty-typecheck
+        name: ty static type check
+        entry: ty check --exclude attic/**
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: pytest-precommit
+        name: Fast unit tests
+        entry: pytest -m "not slow"
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-commit]
