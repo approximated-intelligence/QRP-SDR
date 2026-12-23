@@ -2,9 +2,9 @@
 
 A small HF transceiver design for the **20 m** (`14.10 MHz`) and **40 m** (`7.05 MHz`) amateur bands, built around a **4.85 V / 1.65 W** Class-E power amplifier using the **EPC2037** enhancement-mode GaN FET.
 
-## Design Notebooks
+## Repository & Design Notebooks
 
-The calculations are in [`Notebooks/`](Notebooks/), organized into five active analysis notebooks, and the TRX V4 board design (`src/`), build/verification toolchain (`tools/`), and test suite (`tests/`) are now in the repository. Each directory in [`Notebooks/`](Notebooks/) contains an authoritative Jupyter notebook (`.ipynb`), its rendered `.md` output, and a short README.
+The calculations are in [`Notebooks/`](Notebooks/), organized into five active analysis notebooks, and the TRX V4 board design ([`src/`](src/)), build/verification toolchain ([`tools/`](tools/)), and test suite ([`tests/`](tests/)) are now in the repository. Each directory in [`Notebooks/`](Notebooks/) contains an authoritative Jupyter notebook (`.ipynb`), its rendered `.md` output, and a short README.
 
 **The notebooks are the single source of truth for all design values, tolerances, and simulation results** — the READMEs only describe scope and point to the notebooks.
 
