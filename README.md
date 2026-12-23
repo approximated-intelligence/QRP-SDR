@@ -4,7 +4,7 @@ A small HF transceiver design for the **20 m** (`14.10 MHz`) and **40 m** (`7.05
 
 ## Design Notebooks
 
-This is a design stage, currently at validation + board design, the calculations are in [`Notebooks/`](Notebooks/), organized into five active analysis notebooks. Each directory contains an authoritative Jupyter notebook (`.ipynb`), its rendered `.md` output, and a short README.
+The calculations are in [`Notebooks/`](Notebooks/), organized into five active analysis notebooks, and the TRX V4 board design (`src/`), build/verification toolchain (`tools/`), and test suite (`tests/`) are now in the repository. Each directory in [`Notebooks/`](Notebooks/) contains an authoritative Jupyter notebook (`.ipynb`), its rendered `.md` output, and a short README.
 
 **The notebooks are the single source of truth for all design values, tolerances, and simulation results** — the READMEs only describe scope and point to the notebooks.
 
