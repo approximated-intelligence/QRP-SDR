@@ -1,4 +1,4 @@
-from netlist_lang import Mechanical, Probe, TwoPin, annotate, description
+from netlist_lang import Mechanical, Probe, TwoPin, description
 
 
 @description("100nF")
@@ -9,8 +9,9 @@ class CAP_100N_0402(
 
 
 @description("100uF")
-@annotate("was C15850, which is the 10uF part; pick a real 100uF")
-class CAP_100U_0805(TwoPin, value="100uF", footprint="Capacitor_SMD:C_0805_2012Metric"):
+class CAP_100U_0805(
+    TwoPin, value="100uF", footprint="Capacitor_SMD:C_0805_2012Metric", lcsc="C141660"
+):
     pass
 
 
@@ -226,9 +227,12 @@ class FB_100R_100M_0603(
 
 
 @description("10uH")
-@annotate("was C1035, which is the 6x6 mm power inductor; pick a 0603 10uH")
 class IND_10U_0603(
-    TwoPin, value="10uH", footprint="Inductor_SMD:L_0603_1608Metric", pass_power=True
+    TwoPin,
+    value="10uH",
+    footprint="Inductor_SMD:L_0603_1608Metric",
+    pass_power=True,
+    lcsc="C1035",
 ):
     pass
 
@@ -249,7 +253,6 @@ class IND_10U_6x6(
     TwoPin,
     value="10uH Isat>=2A DCR<=70mR",
     footprint="Inductor_SMD:L_6.3x6.3_H3",
-    lcsc="C1035",
     pass_power=True,
 ):
     pass
