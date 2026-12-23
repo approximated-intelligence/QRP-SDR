@@ -7,13 +7,7 @@ authors = [
     { name = "Christian Bahls", email = "asm2amqp@qb352.de" }
 ]
 requires-python = ">=3.14"
-dependencies = [
-    "ipython>=9.18.1",
-    "jupyter>=1.1.1",
-    "matplotlib>=3.11.2",
-    "scipy>=1.18.1",
-    "seaborn>=0.13.2",
-]
+dependencies = []
 
 [project.scripts]
 qrp-sdr = "qrp_sdr:main"
@@ -36,6 +30,14 @@ dev = [
     "spicelib>=1.6.4",
     "tomlkit>=0.15.3",
     "markdown-it-py>=4.3.0",
+    "threadpoolctl>=3.8.0",
+    "pandas>=3.1.1",
+    "numpy>=2.5.4",
+    "ipython>=9.18.1",
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.2",
+    "scipy>=1.18.1",
+    "seaborn>=0.13.2",
 ]
 
 [tool.pytest.ini_options]
