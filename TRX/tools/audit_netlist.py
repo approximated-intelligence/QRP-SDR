@@ -5,7 +5,7 @@ from collections import deque
 from pathlib import Path
 from types import MappingProxyType
 
-from ssot_toml import split_pin_token
+from ssot import split_pin_token
 
 SYM_PIN_ALIAS: MappingProxyType[str, str] = MappingProxyType(
     {"G": "1", "S": "2", "D": "3", "A": "1", "K": "3", "C": "1", "a": "1", "b": "2"}
@@ -13,17 +13,17 @@ SYM_PIN_ALIAS: MappingProxyType[str, str] = MappingProxyType(
 
 
 def load_bom(bom_path: Path) -> dict[str, dict[str, str]]:
-    from ssot_toml import bom_rows_from_toml
+    from ssot import bom_rows
 
-    return {r["Designator"]: r for r in bom_rows_from_toml(bom_path)}
+    return {r["Designator"]: r for r in bom_rows(bom_path)}
 
 
 def parse_netlist(
     net_path: Path,
 ) -> tuple[dict[tuple[str, str], str], dict[str, list[tuple[str, str]]]]:
-    from ssot_toml import load_toml, resolve_pin_groups
+    from ssot import load_design, resolve_pin_groups
 
-    data = load_toml(net_path)
+    data = load_design(net_path)
     p_groups = resolve_pin_groups(data)
     known_grp_refs = {next(iter(k)) for k in p_groups}
     pin_to_net: dict[tuple[str, str], str] = {}
@@ -37,11 +37,9 @@ def parse_netlist(
                 expanded = (
                     p_groups[ref, pnum]
                     if (ref, pnum) in p_groups
-                    else (
-                        [SYM_PIN_ALIAS.get(pnum, pnum)]
-                        if ref not in known_grp_refs
-                        else [pnum]
-                    )
+                    else [SYM_PIN_ALIAS.get(pnum, pnum)]
+                    if ref not in known_grp_refs
+                    else [pnum]
                 )
                 for exp in expanded:
                     pin_to_net[ref, exp] = cur
@@ -124,7 +122,7 @@ def audit_reverse_ic_coverage(
     pin_to_net: dict[tuple[str, str], str],
     pcb_pads: dict[tuple[str, str], str],
 ) -> list[str]:
-    from ssot_toml import resolve_ic_pins
+    from ssot import resolve_ic_pins
 
     ic_pins = resolve_ic_pins(data)
     declared = {(ref, pad) for ref, pmap in ic_pins.items() for pad in pmap}
@@ -149,7 +147,7 @@ def audit_no_legacy_designators(
     pin_to_net: dict[tuple[str, str], str],
     pcb_pads: dict[tuple[str, str], str],
 ) -> list[str]:
-    from ssot_toml import project_meta
+    from ssot import project_meta
 
     meta = project_meta(data)
     banned_refs, banned_nets = (
@@ -176,10 +174,10 @@ def audit_naming_conventions(
     pin_to_net: dict[tuple[str, str], str],
     pcb_pads: dict[tuple[str, str], str],
 ) -> list[str]:
-    valid_ref_re = re.compile(
-        "^(?:U_|J_|D_|Q_|R_|C_|L_|X_|Y_|SW_|PAD_|TP_|LED_|MH)[A-Za-z0-9_]*\\d+$"
+    valid_ref_re = re.compile("^[A-Z]+[0-9]+$")
+    valid_net_re = re.compile(
+        "^(?:[A-Z][A-Z0-9_]*|(?:/[a-z][a-z0-9_]*)+/(?:[A-Za-z][A-Za-z0-9_]*|Net-\\([A-Z]+[0-9]+-Pad[A-Za-z0-9]+\\)))$"
     )
-    valid_net_re = re.compile("^[A-Z0-9_+-]+$")
     errs = [
         f"Designator {r!r} violates naming convention"
         for r in sorted(
@@ -188,7 +186,7 @@ def audit_naming_conventions(
         if not valid_ref_re.fullmatch(r)
     ]
     errs.extend(
-        f"Net {n!r} must be UPPER_SNAKE_CASE"
+        f"Net {n!r} is not a KiCad net name (SUPPLY, /path/NAME or /path/Net-(REF-PadN))"
         for n in sorted(set(pin_to_net.values()) | set(pcb_pads.values()))
         if n and (not valid_net_re.fullmatch(n))
     )
@@ -198,7 +196,7 @@ def audit_naming_conventions(
 def audit_ic_lcsc_mpns(
     data: dict, bom: dict[str, dict[str, str]], gen_dir: Path
 ) -> list[str]:
-    from ssot_toml import _iter_parts, resolve_ic_pins
+    from ssot import _iter_parts, resolve_ic_pins
 
     cache_p = gen_dir / "lcsc_catalog_cache.jsonl"
     if not cache_p.exists():
@@ -231,7 +229,7 @@ def audit_ic_lcsc_mpns(
 
 
 def audit_ic_joint_counts(data: dict, bom: dict[str, dict[str, str]]) -> list[str]:
-    from ssot_toml import _iter_parts, resolve_ic_pins
+    from ssot import _iter_parts, resolve_ic_pins
 
     db = Path("third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3")
     if not db.exists():
@@ -265,7 +263,7 @@ def audit_pa_supply_isolation(
 ) -> list[str]:
     import math
 
-    from ssot_toml import supply_rules
+    from ssot import supply_rules
 
     errs: list[str] = []
     for r in supply_rules(data):
@@ -315,23 +313,23 @@ def audit_pa_supply_isolation(
 def _parse_cli() -> tuple[Path, Path, Path]:
     import argparse
 
-    from ssot_toml import load_toml, project_meta
+    from ssot import load_design, project_meta
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--gen-dir", type=Path, required=True)
     ap.add_argument("--design", type=Path, required=True)
     ap.add_argument("--board", type=Path, default=None)
     ns = ap.parse_args()
-    bname = project_meta(load_toml(ns.design))["name"]
+    bname = project_meta(load_design(ns.design))["name"]
     return (ns.gen_dir, ns.design, ns.board or ns.gen_dir / f"{bname}.kicad_pcb")
 
 
 def main() -> None:
-    from ssot_toml import _iter_parts, load_toml, resolve_ic_pins
+    from ssot import _iter_parts, load_design, resolve_ic_pins
 
     gen_dir, bom_path, pcb_path = _parse_cli()
-    data, bom = (load_toml(bom_path), load_bom(bom_path))
-    from ssot_toml import pour_nets
+    data, bom = (load_design(bom_path), load_bom(bom_path))
+    from ssot import pour_nets
 
     skip_nets = pour_nets(data)
     pin_to_net, net_to_pins = parse_netlist(bom_path)

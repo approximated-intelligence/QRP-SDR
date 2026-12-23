@@ -3,7 +3,7 @@
 "Per-variant KiCad 10 static footprint, API, CLI, and S-expression schema audit."
 import sys as _sys
 
-from ssot_toml import discover_design_tomls, load_toml
+from ssot import discover_designs, load_design
 
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
     if _p not in _sys.path:
@@ -26,6 +26,7 @@ ALLOWED_SEXPR_TOOLS = frozenset(
         "autoroute_pcbnew.py",
         "kicad_10_audit.py",
         "design_audit.py",
+        "dsn_layers.py",
     }
 )
 SEXP_HEAD_RE = re.compile(
@@ -166,11 +167,16 @@ def check_pcbnew_api_calls() -> list[str]:
 
 def check_kicad_cli_flags() -> list[str]:
     """Verifies kicad-cli version and supported DRC/export flags."""
-    res = subprocess.run(["kicad-cli", "version"], capture_output=True, text=True)
+    res = subprocess.run(
+        ["kicad-cli", "version"], capture_output=True, text=True, check=False
+    )
     if res.returncode != 0:
         return [f"[KICAD_CLI] kicad-cli failed: {res.stderr.strip()}"]
     drc_help = subprocess.run(
-        ["kicad-cli", "pcb", "drc", "--help"], capture_output=True, text=True
+        ["kicad-cli", "pcb", "drc", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
     ).stdout
     return [
         f"[KICAD_CLI] flag {f!r} not in `kicad-cli pcb drc --help`"
@@ -184,25 +190,28 @@ DESIGNATOR_LIT_RE = re.compile(
 )
 
 
-def check_unified_toml_ssot() -> list[str]:
-    """Ensures active tools/*.py do not bypass src/trx_v4_*.toml with legacy bom_v4_*.csv, v4_*.net, or floorplan_v4_*.toml."""
+def check_unified_design_ssot() -> list[str]:
+    """Ensures active tools/*.py do not bypass src/trx_v4_*.py with legacy bom_v4_*.csv, v4_*.net, or floorplan_v4_*."""
     banned = ("bom_v4_", "floorplan_v4_", "v4_ja2gqp_pure.net", "v4_unified_cell.net")
     errs: list[str] = []
     for py_p in TOOLS:
         if py_p.name in (
             "kicad_10_audit.py",
-            "collect_ssot_toml.py",
+            "collect_ssot.py",
             "code_audit.py",
             "design_audit.py",
         ):
             continue
         tree = ast.parse(py_p.read_text(encoding="utf-8"), filename=str(py_p))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if any(b in node.value for b in banned):
-                    errs.append(
-                        f"[LEGACY_SSOT_PATH] {py_p}:{getattr(node, 'lineno', 0)}: {node.value!r}"
-                    )
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and any(b in node.value for b in banned)
+            ):
+                errs.append(
+                    f"[LEGACY_SSOT_PATH] {py_p}:{getattr(node, 'lineno', 0)}: {node.value!r}"
+                )
     return errs
 
 
@@ -320,7 +329,7 @@ def check_no_board_hardcoding() -> list[str]:
     for py_p in TOOLS:
         if py_p.name in (
             "kicad_10_audit.py",
-            "collect_ssot_toml.py",
+            "collect_ssot.py",
             "code_audit.py",
             "design_audit.py",
         ):
@@ -352,8 +361,8 @@ def check_no_board_hardcoding() -> list[str]:
     return errs
 
 
-def check_fail_closed_toml_access() -> list[str]:
-    """Flags implicit numeric/dict fallback defaults on TOML spec dicts in tools/*.py."""
+def check_fail_closed_design_access() -> list[str]:
+    """Flags implicit numeric/dict fallback defaults on design data spec dicts in tools/*.py."""
     spec_names = frozenset(
         {
             "brd",
@@ -375,7 +384,7 @@ def check_fail_closed_toml_access() -> list[str]:
     for py_p in TOOLS:
         if py_p.name in (
             "kicad_10_audit.py",
-            "ssot_toml.py",
+            "ssot.py",
             "code_audit.py",
             "design_audit.py",
         ):
@@ -471,7 +480,7 @@ def check_ast_integrity_and_empty_guards() -> list[str]:
                     and (not rhs.keys)
                 ):
                     errs.append(
-                        f"[IMPLICIT_FALLBACK] {py_p}:{line}: `{lhs.id} or {{}}` silently masks missing TOML spec"
+                        f"[IMPLICIT_FALLBACK] {py_p}:{line}: `{lhs.id} or {{}}` silently masks missing design data spec"
                     )
             elif isinstance(node, ast.FunctionDef) and len(node.body) >= 2:
                 for idx, stmt in enumerate(node.body):
@@ -602,12 +611,12 @@ def check_dead_or_noop_loops() -> list[str]:
 
 
 def check_no_ssot_token_hardcoding() -> list[str]:
-    """Dynamically loads all design TOMLs and fails if tools/*.py hardcodes any designator, net, macro, rule, variant, or fab/board float."""
-    tomls = discover_design_tomls()
+    """Dynamically loads all design modules and fails if tools/*.py hardcodes any designator, net, macro, rule, variant, or fab/board float."""
+    designs = discover_designs()
     banned_strs: set[str] = {"trx_v4_", "TRX_V4", "CPL_V4", "BOM_V4"}
     banned_nums: set[float] = set()
-    for tp in tomls:
-        d = load_toml(tp)
+    for tp in designs:
+        d = load_design(tp)
         banned_strs.add(str(d.get("variant", "")))
         prj = d.get("project", {})
         banned_strs.update(str(prj.get(k, "")) for k in ("name", "cpl_file"))
@@ -627,7 +636,7 @@ def check_no_ssot_token_hardcoding() -> list[str]:
     for py_p in TOOLS:
         if py_p.name in (
             "kicad_10_audit.py",
-            "collect_ssot_toml.py",
+            "collect_ssot.py",
             "code_audit.py",
             "design_audit.py",
         ):
@@ -647,7 +656,7 @@ def check_no_ssot_token_hardcoding() -> list[str]:
                         )
                     ):
                         errs.append(
-                            f"[HARDCODE_SSOT_TOKEN] {py_p}:{line}: {node.value!r} belongs in TOML, not Python"
+                            f"[HARDCODE_SSOT_TOKEN] {py_p}:{line}: {node.value!r} belongs in design data, not Python"
                         )
                 elif isinstance(node.value, float) and node.value in banned_nums:
                     errs.append(
@@ -693,7 +702,7 @@ def check_unbound_locals() -> list[str]:
             for n in walk_scope(fn):
                 if isinstance(n, (ast.Global, ast.Nonlocal)):
                     bound.update(n.names)
-                elif isinstance(n, ast.comprehension) or isinstance(n, ast.For):
+                elif isinstance(n, (ast.comprehension, ast.For)):
                     bound.update(
                         t.id for t in ast.walk(n.target) if isinstance(t, ast.Name)
                     )
@@ -743,7 +752,9 @@ def check_ty_types() -> list[str]:
 
     if shutil.which("ty") is None:
         return []
-    res = subprocess.run(["ty", "check", "tools"], capture_output=True, text=True)
+    res = subprocess.run(
+        ["ty", "check", "tools"], capture_output=True, text=True, check=False
+    )
     if res.returncode == 0:
         return []
     lines = [
@@ -755,7 +766,7 @@ def check_ty_types() -> list[str]:
 
 
 def check_no_global_state_or_duplicate_defs() -> list[str]:
-    """Flags module global mutations, duplicate function definitions, and repeated TOML loads."""
+    """Flags module global mutations, duplicate function definitions, and repeated design data loads."""
     errs: list[str] = []
     seen_funcs: dict[str, tuple[Path, str]] = {}
     for py_p in TOOLS:
@@ -784,11 +795,11 @@ def check_no_global_state_or_duplicate_defs() -> list[str]:
                 for n in ast.walk(fn)
                 if isinstance(n, ast.Call)
                 and isinstance(n.func, ast.Name)
-                and (n.func.id == "load_toml")
+                and (n.func.id == "load_design")
             ]
             if len(loads) > 1:
                 errs.append(
-                    f"[REPEATED_TOML_LOAD] {py_p}:{fn.lineno}: {fn.name}() calls load_toml() {len(loads)} times"
+                    f"[REPEATED_design data_LOAD] {py_p}:{fn.lineno}: {fn.name}() calls load_design() {len(loads)} times"
                 )
             for loop in [
                 n for n in ast.walk(fn) if isinstance(n, (ast.For, ast.While))
@@ -796,13 +807,13 @@ def check_no_global_state_or_duplicate_defs() -> list[str]:
                 if any(
                     isinstance(c, ast.Call)
                     and isinstance(c.func, ast.Name)
-                    and (c.func.id in ("load_toml", "_fp_view"))
+                    and (c.func.id in ("load_design", "_fp_view"))
                     for c in ast.walk(loop)
                 ):
                     errs.append(
-                        f"[LOOP_TOML_LOAD] {py_p}:{getattr(loop, 'lineno', 0)}: reloads TOML inside loop in {fn.name}()"
+                        f"[LOOP_design data_LOAD] {py_p}:{getattr(loop, 'lineno', 0)}: reloads design data inside loop in {fn.name}()"
                     )
-            if py_p.name != "ssot_toml.py":
+            if py_p.name != "ssot.py":
                 for c in ast.walk(fn):
                     if (
                         isinstance(c, ast.Constant)
@@ -810,7 +821,7 @@ def check_no_global_state_or_duplicate_defs() -> list[str]:
                         and ("([^)]+)" in c.value)
                     ):
                         errs.append(
-                            f"[RAW_PIN_LABEL_REGEX] {py_p}:{getattr(c, 'lineno', 0)}: pin label regex belongs in ssot_toml.py"
+                            f"[RAW_PIN_LABEL_REGEX] {py_p}:{getattr(c, 'lineno', 0)}: pin label regex belongs in ssot.py"
                         )
             if py_p.name == "autoplace_pcbnew.py":
                 for c in ast.walk(fn):
@@ -827,7 +838,7 @@ def check_no_global_state_or_duplicate_defs() -> list[str]:
 
 
 def check_no_float_as_int_hacks() -> list[str]:
-    """Flags manual 1e6 integer-scaling hacks (use pcbnew.FromMM/ToMM) and un-TOMLed physical margin floats."""
+    """Flags manual 1e6 integer-scaling hacks (use pcbnew.FromMM/ToMM) and undeclared physical margin floats."""
     scale_factors = {1000000, 1000000000}
     magic_margins = {0.8, 0.7, 0.55, 0.45, 0.35, 0.26, 2.6, 0.75}
     exempt = {
@@ -850,7 +861,7 @@ def check_no_float_as_int_hacks() -> list[str]:
                 for side in (node.left, node.right):
                     if isinstance(side, ast.Constant) and side.value in scale_factors:
                         errs.append(
-                            f"[FLOAT_INT_SCALE_HACK] {py_p}:{line}: manual {side.value!r} scaling; use pcbnew.FromMM/ToMM or TOML units"
+                            f"[FLOAT_INT_SCALE_HACK] {py_p}:{line}: manual {side.value!r} scaling; use pcbnew.FromMM/ToMM or design data units"
                         )
             elif (
                 isinstance(node, ast.Constant)
@@ -858,7 +869,7 @@ def check_no_float_as_int_hacks() -> list[str]:
                 and (node.value in magic_margins)
             ):
                 errs.append(
-                    f"[HARDCODE_MARGIN_FLOAT] {py_p}:{line}: magic margin {node.value!r} belongs in TOML [rules.'*'] or [board.fab_rules]"
+                    f"[HARDCODE_MARGIN_FLOAT] {py_p}:{line}: magic margin {node.value!r} belongs in design [rules.'*'] or [board.fab_rules]"
                 )
     return errs
 
@@ -1003,11 +1014,11 @@ def check_no_solver_magic_numbers() -> list[str]:
                     isinstance(n, ast.Constant)
                     and isinstance(n.value, (int, float))
                     and (not isinstance(n.value, bool))
+                    and (n.value not in allowed_nums)
                 ):
-                    if n.value not in allowed_nums:
-                        errs.append(
-                            f"[SOLVER_MAGIC_NUM] {py_p}:{getattr(n, 'lineno', 0)}: {fn.name}() hardcodes {n.value!r}; declare in TOML [rules.'*']"
-                        )
+                    errs.append(
+                        f"[SOLVER_MAGIC_NUM] {py_p}:{getattr(n, 'lineno', 0)}: {fn.name}() hardcodes {n.value!r}; declare in design [rules.'*']"
+                    )
     return errs
 
 
@@ -1016,11 +1027,11 @@ def run_code_audit() -> list[str]:
         check_kicad_cli_flags()
         + check_pcbnew_api_calls()
         + check_sexpr_hygiene()
-        + check_unified_toml_ssot()
+        + check_unified_design_ssot()
         + check_internal_call_signatures()
         + check_makefile_cli_flags()
         + check_no_board_hardcoding()
-        + check_fail_closed_toml_access()
+        + check_fail_closed_design_access()
         + check_ast_integrity_and_empty_guards()
         + check_no_compile_warnings()
         + check_regex_integrity()

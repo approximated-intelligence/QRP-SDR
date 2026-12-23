@@ -31,4 +31,27 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
     "ty>=1.0.0",
+    "networkx>=3.5",
+    "sexpdata>=1.0.2",
+    "spicelib>=1.6.4",
+    "tomlkit>=0.15.3",
+    "markdown-it-py>=4.3.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["TRX/tests"]
+pythonpath = ["TRX/tools", "TRX/src/library", "TRX/src"]
+markers = ["slow: runs the full board flow; pre-commit runs these on push"]
+
+[tool.ty.environment]
+extra-paths = ["./TRX/tools", "./TRX/src/library", "./TRX/src"]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = ["pcbnew"]
+
+[tool.ty.src]
+exclude = ["**/attic/**", "**/Attic/**", "TRX/trx_netlist_library/**", "**/unified_hotfix/**", "**/unified_p*/**"]
+
+[tool.ruff]
+extend-exclude = ["attic", "Attic"]
+force-exclude = true

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from types import MappingProxyType
 
-from ssot_toml import discover_design_tomls
+from ssot import discover_designs
 
 CATALOG_PATH = Path(
     "third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3"
@@ -150,21 +150,15 @@ def check_spec_match(
         req = (
             ("RESISTOR",)
             if fp.startswith("Resistor_SMD:")
-            else (
-                ("CAPACITOR",)
-                if fp.startswith("Capacitor_SMD:")
-                else (
-                    ("INDUCTOR",)
-                    if is_ind
-                    else (
-                        ("LED",)
-                        if fp.startswith("LED_SMD:")
-                        else ("CONNECTOR",)
-                        if fp.startswith("Connector_")
-                        else ()
-                    )
-                )
-            )
+            else ("CAPACITOR",)
+            if fp.startswith("Capacitor_SMD:")
+            else ("INDUCTOR",)
+            if is_ind
+            else ("LED",)
+            if fp.startswith("LED_SMD:")
+            else ("CONNECTOR",)
+            if fp.startswith("Connector_")
+            else ()
         )
         if req and (not any(k in cat for k in req)):
             return f"category mismatch ({des}: expected {req}, got {cat.strip()})"
@@ -233,11 +227,11 @@ def _parse_cli() -> tuple[list[Path], Path, bool]:
         "--report", type=Path, default=Path("generated/lcsc_bom_verification.md")
     )
     ns = ap.parse_args()
-    return (ns.design or discover_design_tomls(), ns.report, bool(ns.design))
+    return (ns.design or discover_designs(), ns.report, bool(ns.design))
 
 
 def main() -> None:
-    from ssot_toml import bom_rows_from_toml, global_sourcing_map
+    from ssot import bom_rows, global_sourcing_map
 
     boms, report_p, single_mode = _parse_cli()
     gs_map = {
@@ -248,7 +242,7 @@ def main() -> None:
     usages: dict[str, list[tuple[str, str, str]]] = {}
     for p in boms:
         if p.exists():
-            for r in bom_rows_from_toml(p):
+            for r in bom_rows(p):
                 c = r["LCSC Part #"]
                 if c:
                     usages.setdefault(c, []).append(
@@ -285,7 +279,7 @@ def main() -> None:
             r["LCSC Part #"]
             for p in boms
             if p.exists()
-            for r in bom_rows_from_toml(p)
+            for r in bom_rows(p)
             if r["LCSC Part #"]
         }
         cache = {k: v for k, v in cache.items() if k in active}

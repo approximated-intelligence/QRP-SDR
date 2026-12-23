@@ -13,22 +13,22 @@ def _parse_cli() -> tuple[Path, Path]:
 
 
 def main() -> None:
-    from ssot_toml import (
-        bom_rows_from_toml,
+    from ssot import (
+        bom_rows,
         exception_refs,
         global_sourcing_map,
-        load_toml,
+        load_design,
         project_meta,
     )
 
     out_dir, bom_p = _parse_cli()
-    _data = load_toml(bom_p)
+    _data = load_design(bom_p)
     meta = project_meta(_data)
     skip_cpl = exception_refs(data=_data, tag="cpl", kind="skip")
     tpl_p = Path(meta["upload_template"])
     cpl_p = out_dir / "jlcpcb_out" / meta["cpl_file"]
     out_p = out_dir / "UPLOAD" / "HOWTO.md"
-    bom_rows = bom_rows_from_toml(bom_p)
+    bom_rows = bom_rows(bom_p)
     cpl_rows = [
         r
         for r in csv.DictReader(cpl_p.open(encoding="utf-8"))

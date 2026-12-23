@@ -1,3 +1,6 @@
+import itertools
+import json
+import shutil
 import sys as _sys
 
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
@@ -6,20 +9,25 @@ for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packag
 from pathlib import Path
 
 import pcbnew
+from dsn_layers import restrict_net_layers
 from sexpr import SExpr, emit_sexpr
-from ssot_toml import apply_jlcpcb_board_rules
+from ssot import apply_jlcpcb_board_rules
 
 
 def inject_dsn_keepouts(
     board: pcbnew.BOARD, dsn_path: Path, layer_names, fab: dict[str, float]
 ) -> None:
     """Appends rule and per-layer keepout nodes into Specctra DSN (structure ...) preserving KiCad DSN quoting."""
+    if "(unit um)" not in dsn_path.read_text(encoding="utf-8"):
+        raise ValueError(
+            f"{dsn_path}: expected a Specctra DSN in um, as KiCad exports it"
+        )
     _fr = fab
     extra_nodes: list[SExpr] = [
         [
             "rule",
-            ["width", f"{_fr['min_track_mm'] + 0.005:g}"],
-            ["clearance", f"{_fr['min_clearance_mm'] + 0.015:g}"],
+            ["width", f"{(_fr['min_track_mm'] + 0.005) * 1000.0:g}"],
+            ["clearance", f"{(_fr['min_clearance_mm'] + 0.015) * 1000.0:g}"],
         ]
     ]
     for z in board.Zones():
@@ -33,8 +41,8 @@ def inject_dsn_keepouts(
         for i in range(pts.PointCount()):
             coords.extend(
                 (
-                    f"{pcbnew.ToMM(pts.CPoint(i).x):.4f}",
-                    f"{-pcbnew.ToMM(pts.CPoint(i).y):.4f}",
+                    f"{pcbnew.ToMM(pts.CPoint(i).x) * 1000.0:.4f}",
+                    f"{-pcbnew.ToMM(pts.CPoint(i).y) * 1000.0:.4f}",
                 )
             )
         for lyr in layer_names:
@@ -68,11 +76,11 @@ def inject_dsn_keepouts(
 
 def export_dsn(pcb_path: Path, dsn_path: Path, design_path: Path) -> None:
     """Exports Specctra DSN with [board.fab_rules] track/clearance rules enforced."""
-    from ssot_toml import board_geometry, fab_rules, load_toml
+    from ssot import board_geometry, fab_rules, load_design
 
     if not design_path.exists():
-        raise FileNotFoundError(f"Missing required design TOML: {design_path}")
-    data = load_toml(design_path)
+        raise FileNotFoundError(f"Missing required design: {design_path}")
+    data = load_design(design_path)
     fr = fab_rules(data)
     layers = tuple(board_geometry(data)["layers"])
     board = pcbnew.LoadBoard(str(pcb_path))
@@ -81,15 +89,16 @@ def export_dsn(pcb_path: Path, dsn_path: Path, design_path: Path) -> None:
     ds.m_CopperEdgeClearance = pcbnew.FromMM(fr["edge_clearance_mm"])
     pcbnew.ExportSpecctraDSN(board, str(dsn_path))
     inject_dsn_keepouts(board, dsn_path, layers, fr)
+    restrict_net_layers(board, dsn_path, data)
 
 
 def _load_skew_groups(design_path: Path) -> tuple[tuple[tuple[str, ...], float], ...]:
-    """Reads length-matching net groups and max_skew_mm from rules in design TOML."""
+    """Reads length-matching net groups and max_skew_mm from rules in design."""
     if not design_path.exists():
-        raise FileNotFoundError(f"Missing required design TOML: {design_path}")
-    from ssot_toml import load_toml, schema_views
+        raise FileNotFoundError(f"Missing required design: {design_path}")
+    from ssot import load_design, schema_views
 
-    nrules = schema_views(load_toml(design_path))["net_rules"]
+    nrules = schema_views(load_design(design_path))["net_rules"]
     return tuple(
         (tuple((str(n) for n in r.get("nets", ()))), float(r["max_skew_mm"]) * 0.24)
         for r in nrules.values()
@@ -98,9 +107,9 @@ def _load_skew_groups(design_path: Path) -> tuple[tuple[tuple[str, ...], float],
 
 
 def match_net_group_lengths(board: pcbnew.BOARD, design_path: Path) -> None:
-    from ssot_toml import board_geometry, fab_rules, load_toml
+    from ssot import board_geometry, fab_rules, load_design
 
-    _raw = load_toml(design_path)
+    _raw = load_design(design_path)
     _fr = fab_rules(_raw)
     _g = board_geometry(_raw)
     x_min, x_max, y_min, y_max = (
@@ -125,7 +134,7 @@ def match_net_group_lengths(board: pcbnew.BOARD, design_path: Path) -> None:
         nname: str,
         skip_trk: pcbnew.PCB_TRACK,
     ) -> bool:
-        for (ax, ay), (bx, by) in zip(cand, cand[1:]):
+        for (ax, ay), (bx, by) in itertools.pairwise(cand):
             if not (
                 x_min < ax < x_max
                 and y_min < ay < y_max
@@ -270,7 +279,7 @@ def match_net_group_lengths(board: pcbnew.BOARD, design_path: Path) -> None:
                             ]
                             if segs_clear(pts[1:-1], lyr, nname, trk):
                                 board.Delete(trk)
-                                for (sx, sy), (ex, ey) in zip(pts, pts[1:]):
+                                for (sx, sy), (ex, ey) in itertools.pairwise(pts):
                                     nt = pcbnew.PCB_TRACK(board)
                                     nt.SetStart(
                                         pcbnew.VECTOR2I(
@@ -298,9 +307,13 @@ def import_ses(
     pcb_path: Path, ses_path: Path, out_pcb: Path, design_path: Path
 ) -> None:
     """Imports routed SES, strips <0.01 mm degenerate stubs, and refills planes."""
-    from ssot_toml import fab_rules, load_toml
+    from ssot import fab_rules, load_design
 
-    _fr = fab_rules(load_toml(design_path))
+    _fr = fab_rules(load_design(design_path))
+    shutil.copyfile(
+        Path(out_pcb).with_suffix(".kicad_dru"),
+        Path(pcb_path).with_suffix(".kicad_dru"),
+    )
     board = pcbnew.LoadBoard(str(pcb_path))
     pcbnew.ImportSpecctraSES(board, str(ses_path))
     min_w = pcbnew.FromMM(_fr["min_track_mm"])
@@ -328,7 +341,17 @@ def import_ses(
     match_net_group_lengths(board, design_path)
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     apply_jlcpcb_board_rules(board, _fr)
+    pro_path = Path(out_pcb).with_suffix(".kicad_pro")
+    pro_before = (
+        json.loads(pro_path.read_text(encoding="utf-8")) if pro_path.exists() else {}
+    )
     pcbnew.SaveBoard(str(out_pcb), board)
+    pro_after = (
+        json.loads(pro_path.read_text(encoding="utf-8")) if pro_path.exists() else {}
+    )
+    pro_path.write_text(
+        json.dumps({**pro_before, **pro_after}, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def main() -> None:

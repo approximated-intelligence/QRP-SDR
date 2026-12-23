@@ -1,6 +1,6 @@
 import re
 
-from ssot_toml import discover_design_tomls
+from ssot import discover_designs
 from verify_lcsc_bom import (
     check_spec_match,
     lookup_lcsc_sqlite,
@@ -23,21 +23,15 @@ def resolve_candidate(
     cat_pat = (
         f"%{sub_c}%"
         if sub_c
-        else (
-            "%Resistor%"
-            if des.startswith("R")
-            else (
-                "%Capacitor%"
-                if des.startswith("C")
-                else (
-                    "%Inductor%"
-                    if des.startswith("L")
-                    else "%Connector%"
-                    if des.startswith("J_")
-                    else "%"
-                )
-            )
-        )
+        else "%Resistor%"
+        if des.startswith("R")
+        else "%Capacitor%"
+        if des.startswith("C")
+        else "%Inductor%"
+        if des.startswith("L")
+        else "%Connector%"
+        if des.startswith("J_")
+        else "%"
     )
     m_val = re.search(
         "\\b(\\d+(?:\\.\\d+)?\\s*(?:pF|nF|uF|µF|nH|uH|µH|mR|mΩ|R|k|M|MHz))\\b",
@@ -109,11 +103,11 @@ def resolve_candidate(
 
 
 def main() -> None:
-    from ssot_toml import _iter_parts, exception_refs, load_toml, save_toml
+    from ssot import _iter_parts, exception_refs, load_design
 
     conn = open_catalog()
-    for p in tuple(discover_design_tomls()):
-        data = load_toml(p)
+    for p in tuple(discover_designs()):
+        data = load_design(p)
         skip_lcsc = exception_refs(data=data, tag="lcsc", kind="skip")
         for des, part in _iter_parts(data):
             if not des or des in skip_lcsc:
@@ -150,7 +144,6 @@ def main() -> None:
                     f"RESOLVED [{best['basic']}]: {des} -> {best['code']} ({best['mpn']})",
                     flush=True,
                 )
-        save_toml(p, data)
 
 
 if __name__ == "__main__":

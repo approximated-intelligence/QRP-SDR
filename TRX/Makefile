@@ -1,3 +1,4 @@
+LIBRARY := $(wildcard src/library/parts/*.py src/library/blocks/*.py)
 FREEROUTING ?= ./freerouting-2.6.0-linux-x64/bin/freerouting
 
 .PHONY: all kicad10-audit resolve-bom verify-bom spice-verify ja2gqp_pure unified_cell clean code-audit design-audit
@@ -12,13 +13,13 @@ generated/code_audit.md: tools/*.py Makefile
 	uv run python3 tools/code_audit.py --out-md $@
 design-audit: generated_ja2gqp_pure/design_audit.md generated_unified_cell/design_audit.md
 
-generated_%/design_audit.md: src/trx_v4_%.toml src/trx_v4_base.toml tools/design_audit.py Makefile
+generated_%/design_audit.md: src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/design_audit.py Makefile
 	mkdir -p generated_$*
 	uv run python3 tools/design_audit.py --design $< --out-md $@
 
 kicad10-audit: generated_ja2gqp_pure/kicad10_audit.md generated_unified_cell/kicad10_audit.md
 
-resolve-bom: third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3 src/trx_v4_ja2gqp_pure.toml src/trx_v4_unified_cell.toml tools/resolve_lcsc_parts.py Makefile
+resolve-bom: third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3 src/trx_v4_ja2gqp_pure.py src/trx_v4_unified_cell.py tools/resolve_lcsc_parts.py Makefile
 	uv run python3 tools/resolve_lcsc_parts.py
 
 verify-bom: generated_ja2gqp_pure/lcsc_bom_verification.md generated_unified_cell/lcsc_bom_verification.md
@@ -33,13 +34,13 @@ generated_%/kicad10_audit.md: generated/code_audit.md generated_%/design_audit.m
 	mkdir -p generated_$*
 	cat generated/code_audit.md generated_$*/design_audit.md > $@
 
-generated_%/lcsc_bom_verification.md: src/trx_v4_%.toml src/trx_v4_base.toml tools/verify_lcsc_bom.py Makefile
+generated_%/lcsc_bom_verification.md: src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/verify_lcsc_bom.py Makefile
 	mkdir -p generated_$*
 	uv run python3 tools/verify_lcsc_bom.py --design $< --report $@
 
-generated_%/TRX_V4.kicad_sch generated_%/TRX_V4.kicad_pro generated_%/TRX_V4.kicad_dru: generated_%/kicad10_audit.md src/trx_v4_%.toml src/trx_v4_base.toml tools/generate_kicad_sch.py tools/generate_kicad_pcb.py Makefile
+generated_%/TRX_V4.kicad_sch generated_%/TRX_V4.kicad_pro generated_%/TRX_V4.kicad_dru: generated_%/kicad10_audit.md src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/generate_kicad_sch.py tools/generate_kicad_pcb.py Makefile
 	mkdir -p generated_$*
-	uv run python3 tools/generate_kicad_sch.py --design src/trx_v4_$*.toml --out-dir generated_$*
+	uv run python3 tools/generate_kicad_sch.py --design src/trx_v4_$*.py --out-dir generated_$*
 
 generated_%/TRX_V4.svg: generated_%/TRX_V4.kicad_sch Makefile
 	WXTRACE=KICAD_SEXPR,KICAD_SCH kicad-cli sch export svg -o generated_$* $<
@@ -54,15 +55,15 @@ generated_%/erc_report.rpt: generated_%/TRX_V4.kicad_sch generated_%/TRX_V4.kica
 	WXTRACE=KICAD_SEXPR,KICAD_SCH kicad-cli sch erc --severity-all --exit-code-violations --output $@ $< 2>generated_$*/erc_stderr.log
 	! grep -Eiq '(error|warning|parse|deprecated|invalid)' generated_$*/erc_stderr.log
 
-generated_%/TRX_V4_staged.kicad_pcb: generated_%/kicad10_audit.md src/trx_v4_%.toml src/trx_v4_base.toml tools/generate_kicad_pcb.py tools/sexpr.py Makefile
+generated_%/TRX_V4_staged.kicad_pcb: generated_%/kicad10_audit.md src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/generate_kicad_pcb.py tools/sexpr.py Makefile
 	mkdir -p generated_$*
-	uv run python3 tools/generate_kicad_pcb.py --design src/trx_v4_$*.toml --out-board $@
+	uv run python3 tools/generate_kicad_pcb.py --design src/trx_v4_$*.py --out-board $@
 
-generated_%/pinout_audit.md: generated_%/TRX_V4_staged.kicad_pcb generated_%/lcsc_bom_verification.md src/trx_v4_%.toml src/trx_v4_base.toml tools/audit_netlist.py tools/sexpr.py Makefile
-	uv run python3 tools/audit_netlist.py --gen-dir generated_$* --design src/trx_v4_$*.toml --board $<
+generated_%/pinout_audit.md: generated_%/TRX_V4_staged.kicad_pcb generated_%/lcsc_bom_verification.md src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/audit_netlist.py tools/sexpr.py Makefile
+	uv run python3 tools/audit_netlist.py --gen-dir generated_$* --design src/trx_v4_$*.py --board $<
 
-generated_%/TRX_V4_placed.kicad_pcb: generated_%/TRX_V4_staged.kicad_pcb generated_%/pinout_audit.md src/trx_v4_%.toml src/trx_v4_base.toml tools/autoplace_pcbnew.py Makefile
-	uv run python3 tools/autoplace_pcbnew.py --in-board $< --out-board $@ --design src/trx_v4_$*.toml
+generated_%/TRX_V4_placed.kicad_pcb: generated_%/TRX_V4_staged.kicad_pcb generated_%/pinout_audit.md src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/autoplace_pcbnew.py Makefile
+	uv run python3 tools/autoplace_pcbnew.py --in-board $< --out-board $@ --design src/trx_v4_$*.py
 
 generated_%/placed_renders/top.png: generated_%/TRX_V4_placed.kicad_pcb Makefile
 	mkdir -p generated_$*/placed_renders
@@ -72,8 +73,8 @@ generated_%/placed_renders/bottom.png: generated_%/TRX_V4_placed.kicad_pcb Makef
 	mkdir -p generated_$*/placed_renders
 	kicad-cli pcb render --side bottom --quality basic --zoom 1.58 --width 2400 --height 1520 -o $@ $<
 
-generated_%/TRX_V4.dsn: generated_%/TRX_V4_placed.kicad_pcb src/trx_v4_%.toml src/trx_v4_base.toml tools/autoroute_pcbnew.py tools/sexpr.py Makefile
-	uv run python3 tools/autoroute_pcbnew.py dsn --in-board $< --out-dsn $@ --design src/trx_v4_$*.toml
+generated_%/TRX_V4.dsn: generated_%/TRX_V4_placed.kicad_pcb src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/autoroute_pcbnew.py tools/sexpr.py Makefile
+	uv run python3 tools/autoroute_pcbnew.py dsn --in-board $< --out-dsn $@ --design src/trx_v4_$*.py
 
 generated_%/TRX_V4.ses: generated_%/TRX_V4.dsn Makefile
 	rm -f $@
@@ -81,7 +82,7 @@ generated_%/TRX_V4.ses: generated_%/TRX_V4.dsn Makefile
 	test -s $@
 
 generated_%/TRX_V4.kicad_pcb: generated_%/TRX_V4_placed.kicad_pcb generated_%/TRX_V4.ses generated_%/TRX_V4.kicad_pro generated_%/TRX_V4.kicad_dru tools/autoroute_pcbnew.py Makefile
-	uv run python3 tools/autoroute_pcbnew.py import --in-board $< --in-ses generated_$*/TRX_V4.ses --out-board $@ --design src/trx_v4_$*.toml
+	uv run python3 tools/autoroute_pcbnew.py import --in-board $< --in-ses generated_$*/TRX_V4.ses --out-board $@ --design src/trx_v4_$*.py
 
 generated_%/renders/top.png: generated_%/TRX_V4.kicad_pcb Makefile
 	mkdir -p generated_$*/renders
@@ -123,19 +124,19 @@ generated_%/svg_layers/B_Cu.svg: generated_%/TRX_V4.kicad_pcb Makefile
 	mkdir -p generated_$*/svg_layers
 	kicad-cli pcb export svg --mode-single --exclude-drawing-sheet --mirror -o $@ --layers "B.Cu,F.SilkS,B.SilkS,Edge.Cuts" $<
 
-generated_%/jlcpcb_package_check.md: generated_%/spice_report.md generated_%/erc_report.rpt generated_%/drc_report.rpt generated_%/jlcpcb_out/TRX_V4-F_Cu.gtl generated_%/jlcpcb_out/TRX_V4.drl generated_%/jlcpcb_out/CPL_V4.csv src/trx_v4_%.toml src/trx_v4_base.toml tools/check_jlcpcb_package.py tools/sexpr.py Makefile
-	uv run python3 tools/check_jlcpcb_package.py --gen-dir generated_$* --design src/trx_v4_$*.toml > $@
+generated_%/jlcpcb_package_check.md: generated_%/spice_report.md generated_%/erc_report.rpt generated_%/drc_report.rpt generated_%/jlcpcb_out/TRX_V4-F_Cu.gtl generated_%/jlcpcb_out/TRX_V4.drl generated_%/jlcpcb_out/CPL_V4.csv src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/check_jlcpcb_package.py tools/sexpr.py Makefile
+	uv run python3 tools/check_jlcpcb_package.py --gen-dir generated_$* --design src/trx_v4_$*.py > $@
 
-generated_%/UPLOAD/BOM_V4.csv: generated_%/jlcpcb_package_check.md src/trx_v4_%.toml src/trx_v4_base.toml Makefile
+generated_%/UPLOAD/BOM_V4.csv: generated_%/jlcpcb_package_check.md src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) Makefile
 	mkdir -p generated_$*/UPLOAD
-	uv run python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, "tools"); from ssot_toml import export_bom_csv; export_bom_csv(Path(sys.argv[1]), Path(sys.argv[2]))' src/trx_v4_$*.toml $@
+	uv run python3 -c 'import sys; from pathlib import Path; sys.path.insert(0, "tools"); from ssot import export_bom_csv; export_bom_csv(Path(sys.argv[1]), Path(sys.argv[2]))' src/trx_v4_$*.py $@
 
 generated_%/UPLOAD/CPL_V4.csv: generated_%/jlcpcb_package_check.md generated_%/jlcpcb_out/CPL_V4.csv Makefile
 	mkdir -p generated_$*/UPLOAD
 	cp generated_$*/jlcpcb_out/CPL_V4.csv $@
 
-generated_%/UPLOAD/HOWTO.md: generated_%/jlcpcb_package_check.md src/trx_v4_%.toml src/trx_v4_base.toml src/UPLOAD_HOWTO.md.tpl tools/generate_upload_howto.py Makefile
-	uv run python3 tools/generate_upload_howto.py --gen-dir generated_$* --design src/trx_v4_$*.toml
+generated_%/UPLOAD/HOWTO.md: generated_%/jlcpcb_package_check.md src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) src/UPLOAD_HOWTO.md.tpl tools/generate_upload_howto.py Makefile
+	uv run python3 tools/generate_upload_howto.py --gen-dir generated_$* --design src/trx_v4_$*.py
 
 generated_%/UPLOAD/TRX_V4_gerbers.zip: generated_%/jlcpcb_package_check.md generated_%/jlcpcb_out/TRX_V4-F_Cu.gtl generated_%/jlcpcb_out/TRX_V4.drl tools/pack_gerbers.py Makefile
 	uv run python3 tools/pack_gerbers.py --out-zip $@ --jlcpcb-dir generated_$*/jlcpcb_out

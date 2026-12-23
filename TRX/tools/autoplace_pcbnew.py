@@ -1,13 +1,14 @@
+import itertools
 import sys as _sys
 
-from ssot_toml import resolve_pin_legends
+from ssot import resolve_pin_legends
 
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
     if _p not in _sys.path:
         _sys.path.append(_p)
 from typing import NamedTuple
 
-from ssot_toml import apply_jlcpcb_board_rules
+from ssot import apply_jlcpcb_board_rules
 
 
 class BoardCtx(NamedTuple):
@@ -146,9 +147,9 @@ def extract_rigid_anchors(
     fp_path: Path, valid_refs: set[str]
 ) -> dict[str, tuple[float, float, float, float]]:
     """Extracts (x, y, rot, search_mm) rigid anchor placements from rules using the 9 board landmarks."""
-    from ssot_toml import board_landmarks, load_toml
+    from ssot import board_landmarks, load_design
 
-    raw = load_toml(fp_path)
+    raw = load_design(fp_path)
     fp = _load_fp_view(fp_path)
     star = fp["rules"]["*"]
     out: dict[str, tuple[float, float, float, float]] = {}
@@ -193,28 +194,27 @@ def extract_rigid_anchors(
     return out
 
 
-def apply_toml_keepouts_and_escapes(
+def apply_design_keepouts_and_escapes(
     board: pcbnew.BOARD, fps: dict[str, pcbnew.FOOTPRINT], fp_path: Path, ctx: BoardCtx
 ) -> None:
     """Creates multi-layer keepouts, plane notches, and radial BGA escapes from rules fail-closed."""
-    from ssot_toml import board_geometry, load_toml
+    from ssot import board_geometry, load_design
 
-    raw = load_toml(fp_path)
+    raw = load_design(fp_path)
     layers = tuple(board_geometry(raw)["layers"])
     for ref, rdef in _load_fp_view(fp_path)["rules"].items():
-        if ref in fps:
-            if isinstance(rdef.get("keepout"), dict):
-                kd = rdef["keepout"]
-                add_ble_antenna_keepout(
-                    board=board,
-                    u3_fp=fps[ref],
-                    side=str(kd["side"]),
-                    depth_mm=float(kd["depth_mm"]),
-                    width_mm=float(kd["width_mm"]),
-                    inset_mm=float(kd["inset_mm"]),
-                    copper_layers=layers,
-                    ctx=ctx,
-                )
+        if ref in fps and isinstance(rdef.get("keepout"), dict):
+            kd = rdef["keepout"]
+            add_ble_antenna_keepout(
+                board=board,
+                u3_fp=fps[ref],
+                side=str(kd["side"]),
+                depth_mm=float(kd["depth_mm"]),
+                width_mm=float(kd["width_mm"]),
+                inset_mm=float(kd["inset_mm"]),
+                copper_layers=layers,
+                ctx=ctx,
+            )
 
 
 from pathlib import Path
@@ -281,7 +281,7 @@ def measure_footprint(
 def zone_target(
     ref: str, fp_targets: dict[str, tuple[float, float]], ctx: BoardCtx
 ) -> tuple[float, float]:
-    """Returns declarative macro target coordinate for ref from per-variant floorplan TOML."""
+    """Returns declarative macro target coordinate for ref from per-variant floorplan design data."""
     return fp_targets.get(ref, (ctx.x_mid, ctx.y_mid))
 
 
@@ -502,6 +502,18 @@ def add_ble_antenna_keepout(
         inset_mm=inset_mm,
         ctx=ctx,
     )
+    for _fp in board.GetFootprints():
+        for _pad in _fp.Pads():
+            _px, _py = (
+                pcbnew.ToMM(_pad.GetPosition().x),
+                pcbnew.ToMM(_pad.GetPosition().y),
+            )
+            if min(kx0, kx1) <= _px <= max(kx0, kx1) and min(ky0, ky1) <= _py <= max(
+                ky0, ky1
+            ):
+                raise ValueError(
+                    f"antenna keepout of {u3_fp.GetReference()} covers pad {_fp.GetReference()}.{_pad.GetNumber()}; fix keepout depth_mm or placement"
+                )
     area = pcbnew.ZONE(board)
     area.SetIsRuleArea(True)
     area.SetDoNotAllowZoneFills(True)
@@ -1475,7 +1487,7 @@ def solve_slsqp_and_milp_layer(
     if n == 0:
         return {}
     idx_map = {r: i for i, r in enumerate(layer_refs)}
-    att_map, rep_map = force_fields or ({}, {})
+    att_map, _rep_map = force_fields or ({}, {})
     att_links = [
         (idx_map[r], pt, w) for r in layer_refs for pt, w in att_map.get(r, ())
     ]
@@ -1638,9 +1650,6 @@ def solve_slsqp_and_milp_layer(
             -(dims_by_deg[layer_refs[i]][0.0][0] * dims_by_deg[layer_refs[i]][0.0][1]),
         ),
     )
-    dist_rules = [(a, b, d, True) for a, b, d in min_rules] + [
-        (a, b, d, False) for a, b, d in max_rules
-    ]
     rail_chunk = [i for i in order if layer_refs[i] in erails]
     f_idx = [
         i
@@ -1947,18 +1956,18 @@ def add_silkscreen_markings(
 
 
 def _load_fp_view(fp_path: Path) -> dict:
-    from ssot_toml import load_toml, schema_views
+    from ssot import load_design, schema_views
 
-    return schema_views(load_toml(fp_path))
+    return schema_views(load_design(fp_path))
 
 
 def _normalized_rules(
     fp_path: Path,
 ) -> tuple[dict, dict[str, list[str]], dict[str, dict]]:
     """Loads normalized rules with viewer-relative left_of/right_of/above/below resolved per side."""
-    from ssot_toml import load_toml
+    from ssot import load_design
 
-    raw = load_toml(fp_path)
+    raw = load_design(fp_path)
     sides = raw["_resolved_sides"]
     fp = _load_fp_view(fp_path)
     macros, rules = (fp["macros"], fp["rules"])
@@ -2016,9 +2025,9 @@ def extract_ordering_constraints(
     fp_path: Path, valid_refs: set[str]
 ) -> list[tuple[str, str, str, float]]:
     """Compiles north_of/south_of/east_of/west_of rules into (ref_a, ref_b, dir, gap_mm) tuples."""
-    from ssot_toml import load_toml, resolve_ic_pins
+    from ssot import load_design, resolve_ic_pins
 
-    raw_data = load_toml(fp_path)
+    raw_data = load_design(fp_path)
     ic_set = set(resolve_ic_pins(raw_data))
     sides = raw_data["_resolved_sides"]
     _, macros, nrules = _normalized_rules(fp_path)
@@ -2045,7 +2054,7 @@ def extract_ordering_constraints(
                 str(rdef["flow"]).strip().upper()
             ]
             flow_refs = [r for r in a_refs if r in ic_set]
-            for prev_r, next_r in zip(flow_refs, flow_refs[1:]):
+            for prev_r, next_r in itertools.pairwise(flow_refs):
                 if sides.get(prev_r) == sides.get(next_r):
                     out.append((next_r, prev_r, fdir, gap))
     return out
@@ -2058,7 +2067,7 @@ def load_floorplan_spec(
     list[tuple[str, str, str, float]],
     dict[str, tuple[float, float]],
 ]:
-    """Resolves edge rails, ordering constraints, and initial target seeds from design TOML."""
+    """Resolves edge rails, ordering constraints, and initial target seeds from design."""
     return (
         extract_edge_rails(fp_path, valid_refs),
         extract_ordering_constraints(fp_path, valid_refs),
@@ -2070,9 +2079,9 @@ def extract_floorplan_edges(
     fp_path: Path, valid_refs: set[str]
 ) -> list[tuple[str, str, float]]:
     """Extracts max_mm springs and star-to-IC cohesion edges inside leaf macros."""
-    from ssot_toml import _iter_macros, load_toml, resolve_ic_pins
+    from ssot import _iter_macros, load_design, resolve_ic_pins
 
-    raw = load_toml(fp_path)
+    raw = load_design(fp_path)
     ic_set = set(resolve_ic_pins(raw))
     raw_m = dict(_iter_macros(raw))
     leaves = {k for k, m in raw_m.items() if not any(p in raw_m for p in m["parts"])}
@@ -2102,9 +2111,9 @@ def extract_floorplan_edges(
 def extract_min_dist_rules(
     fp_path: Path, valid_refs: set[str]
 ) -> list[tuple[str, str, float]]:
-    from ssot_toml import load_toml, resolve_ic_pins, schema_views
+    from ssot import load_design, resolve_ic_pins, schema_views
 
-    raw = load_toml(fp_path)
+    raw = load_design(fp_path)
     fp = schema_views(raw)
     ic_set = set(resolve_ic_pins(raw))
     rules, macros = (fp["rules"], fp["macros"])
@@ -2116,21 +2125,26 @@ def extract_min_dist_rules(
         for rb, lim in rdef["min_mm"].items()
         if ra in valid_refs and rb in valid_refs
     ]
-    by_emit, by_susc = ({}, {})
+    by_emit = {}
     for mname, plist in macros.items():
         rdef = rules.get(mname, {})
         ics = [r for r in plist if r in valid_refs and r in ic_set]
-        for band in rdef["emit"] if "emit" in rdef else ():
-            by_emit.setdefault(band, []).extend(ics)
-        for band in rdef["susceptible"] if "susceptible" in rdef else ():
-            by_susc.setdefault(band, []).extend(ics)
+        match rdef:
+            case {"emit": emit}:
+                for band in emit:
+                    by_emit.setdefault(band, []).extend(ics)
     for iso in fp["isolation"].values():
         pmin = float(iso.get("part_min_mm", 0.0))
         if pmin > 0.0:
             out.extend(
                 (a, b, pmin)
                 for a in by_emit.get(iso.get("emit", ""), ())
-                for b in by_susc.get(iso.get("susceptible", ""), ())
+                for b in (
+                    r
+                    for m in iso["victims"]
+                    for r in macros[m]
+                    if r in valid_refs and r in ic_set
+                )
                 if a != b
             )
     return out
@@ -2183,9 +2197,9 @@ def extract_force_fields(
     dict[str, list[tuple[tuple[float, float], float]]],
 ]:
     """Resolves attracted_to and repelled_by rules over landmarks, refs, and macros into point potentials."""
-    from ssot_toml import board_landmarks, load_toml
+    from ssot import board_landmarks, load_design
 
-    raw = load_toml(fp_path)
+    raw = load_design(fp_path)
     lmarks = board_landmarks(data=raw)
     fp = _load_fp_view(fp_path)
     macros, rules = (fp["macros"], fp["rules"])
@@ -2221,25 +2235,29 @@ def extract_force_fields(
 
 
 def main() -> None:
-    from ssot_toml import (
+    from ssot import (
         corner_marks,
         edge_strips,
         fab_rules,
-        load_toml,
+        load_design,
         schema_views,
         silkscreen_refs,
     )
 
-    in_pcb, out_pcb, fp_toml = _parse_cli()
-    raw_data = load_toml(fp_toml)
+    in_pcb, out_pcb, fp_design = _parse_cli()
+    raw_data = load_design(fp_design)
     fp_spec = schema_views(raw_data)
     _clr = load_clearance_settings(fp_spec)
     ctx = make_board_ctx(fp_spec, _clr["aisle_mm"])
     halos, rots, keepouts = extract_rule_maps(fp_spec)
-    prio_map = extract_priority_map(fp_toml)
+    prio_map = extract_priority_map(fp_design)
     board = pcbnew.LoadBoard(str(in_pcb))
-    fps = {fp.GetReference(): fp for fp in board.GetFootprints() if fp.GetReference()}
-    edge_pins, ordering_rules, _fp_targets = load_floorplan_spec(fp_toml, set(fps))
+    fps = dict(
+        sorted(
+            (fp.GetReference(), fp) for fp in board.GetFootprints() if fp.GetReference()
+        )
+    )
+    edge_pins, ordering_rules, _fp_targets = load_floorplan_spec(fp_design, set(fps))
     tht_refs = {
         r
         for r, fp in fps.items()
@@ -2270,7 +2288,7 @@ def main() -> None:
             placed[other_lyr].append((f"{ref}_THT", cx, cy, w + pad_tht, h + pad_tht))
             tht_keepouts.append((ref, cx, cy, w + pad_tht, h + pad_tht))
 
-    fixed_macros = extract_rigid_anchors(fp_toml, set(fps))
+    fixed_macros = extract_rigid_anchors(fp_design, set(fps))
     for mref, (mcx, mcy, mdeg, search_mm) in fixed_macros.items():
         if mref not in fps:
             continue
@@ -2291,7 +2309,7 @@ def main() -> None:
             continue
         best_pt: tuple[float, float] | None = None
         best_d2 = 1000000000.0
-        n_steps = int(round(search_mm / 0.5))
+        n_steps = round(search_mm / 0.5)
         for dx_i in range(-n_steps, n_steps + 1):
             for dy_i in range(-n_steps, n_steps + 1):
                 cand_x, cand_y = (
@@ -2341,7 +2359,9 @@ def main() -> None:
                     raise RuntimeError(
                         f"Committed macro overlap on {lyr_id}: {ra}@({ax:.1f},{ay:.1f}) <-> {rb}@({bx:.1f},{by:.1f})"
                     )
-    edges = extract_net_edges(fps, fp_spec) + extract_floorplan_edges(fp_toml, set(fps))
+    edges = extract_net_edges(fps, fp_spec) + extract_floorplan_edges(
+        fp_design, set(fps)
+    )
     anchor_pos = {
         ref: (cx, cy) for lyr_list in placed.values() for ref, cx, cy, _, _ in lyr_list
     }
@@ -2379,14 +2399,15 @@ def main() -> None:
                 inset_mm=float(kdef["inset_mm"]),
                 ctx=ctx,
             )
-            fixed_by_layer[fps[kref].GetLayer()].append(
-                (
-                    (kx0 + kx1) * 0.5,
-                    (ky0 + ky1) * 0.5,
-                    abs(kx1 - kx0) + 2.0 * _clr["aisle_mm"],
-                    abs(ky1 - ky0) + 2.0 * _clr["aisle_mm"],
+            for _rects in fixed_by_layer.values():
+                _rects.append(
+                    (
+                        (kx0 + kx1) * 0.5,
+                        (ky0 + ky1) * 0.5,
+                        abs(kx1 - kx0) + 2.0 * _clr["aisle_mm"],
+                        abs(ky1 - ky0) + 2.0 * _clr["aisle_mm"],
+                    )
                 )
-            )
     solved = solve_slsqp_and_milp_layer(
         PlacerSpec(
             layer_refs=rem,
@@ -2399,11 +2420,11 @@ def main() -> None:
             anchor_pos=anchor_pos,
             anchor_dim=anchor_dim,
             fp_targets=_fp_targets,
-            min_rules=extract_min_dist_rules(fp_toml, set(fps)),
-            max_rules=extract_max_dist_rules(fp_toml, set(fps)),
+            min_rules=extract_min_dist_rules(fp_design, set(fps)),
+            max_rules=extract_max_dist_rules(fp_design, set(fps)),
             prio_map=prio_map,
             rots=rots,
-            force_fields=extract_force_fields(fp_toml, set(fps)),
+            force_fields=extract_force_fields(fp_design, set(fps)),
             edge_rails=edge_pins,
             ordering_rules=ordering_rules,
             ctx=ctx,
@@ -2418,12 +2439,12 @@ def main() -> None:
     for ref, (cx, cy, deg) in solved.items():
         commit(ref, cx, cy, deg)
         anchor_pos[ref] = (cx, cy)
-    apply_toml_keepouts_and_escapes(board, fps, fp_toml, ctx)
+    apply_design_keepouts_and_escapes(board, fps, fp_design, ctx)
     n_vias = add_plane_stitching_vias(board=board, fp_spec=fp_spec, holes=(), ctx=ctx)
     n_silk = add_silkscreen_markings(
         board=board,
         fps=fps,
-        pin_legends=resolve_pin_legends(fp_toml),
+        pin_legends=resolve_pin_legends(fp_design),
         clr=_clr,
         ctx=ctx,
         visible_refs=silkscreen_refs(raw_data),

@@ -10,16 +10,14 @@ from spicelib import RawRead, SimRunner, SpiceEditor
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 
-def _find_design_toml(cir_path: Path) -> Path:
-    from ssot_toml import discover_design_tomls
+def _find_design(cir_path: Path) -> Path:
+    from ssot import discover_designs
 
     variant = cir_path.parent.name.removeprefix("generated_")
-    for t in discover_design_tomls():
+    for t in discover_designs():
         if t.stem.endswith(variant):
             return t
-    raise FileNotFoundError(
-        f"No design TOML matching variant {variant!r} for {cir_path}"
-    )
+    raise FileNotFoundError(f"No design matching variant {variant!r} for {cir_path}")
 
 
 def build_base_editor(
@@ -37,7 +35,7 @@ def build_base_editor(
     for mname, mspec in (models or {}).items():
         net.add_instruction(f".model {mname} {mspec}")
     net.add_instruction(
-        ".options reltol=1e-3 abstol=1e-10 vntol=1e-5 chgtol=1e-12 gmin=1e-10 rshunt=1e12 method=gear"
+        ".options reltol=1e-3 abstol=1e-10 vntol=1e-5 chgtol=1e-12 gmin=1e-10 rshunt=1e9 method=gear"
     )
     return net
 
@@ -83,7 +81,7 @@ def _eval_bench_checks(
                                 f"{cname}: {lbl}={val * 1000.0:.2f}mA outside [{chk['min'] * 1000.0}, {chk['max'] * 1000.0}]mA"
                             )
                     case "dc_node_range":
-                        val = float(_trace(raw, f"v({chk['node']})"))
+                        val = float(_trace(raw, f"v({chk['node']})")[0])
                         if not float(chk["min"]) <= val <= float(chk["max"]):
                             errs.append(
                                 f"{cname}: {lbl}={val:.3f}V outside [{chk['min']}, {chk['max']}]V"
@@ -91,7 +89,7 @@ def _eval_bench_checks(
                     case _:
                         match m:
                             case "dc_node_max":
-                                val = float(_trace(raw, f"v({chk['node']})"))
+                                val = float(_trace(raw, f"v({chk['node']})")[0])
                                 if val > float(chk["max"]):
                                     errs.append(
                                         f"{cname}: {lbl}={val:.2f}V > {chk['max']}V"
@@ -164,10 +162,10 @@ def _ac_db_deg(raw: RawRead, node: str, f_hz: float) -> tuple[float, float]:
 
 
 def verify_cir(*, cir_path: Path, design_path: Path | None = None) -> list[str]:
-    from ssot_toml import exception_refs, load_toml
+    from ssot import exception_refs, load_design
 
-    dp = design_path or _find_design_toml(cir_path)
-    data = load_toml(dp) if dp and dp.exists() else {}
+    dp = design_path or _find_design(cir_path)
+    data = load_design(dp) if dp and dp.exists() else {}
     excluded = exception_refs(data=data, tag="spice", kind="skip")
     benches = data.get("spice", {}).get("benches", {})
     base = build_base_editor(
@@ -194,15 +192,15 @@ def verify_cir(*, cir_path: Path, design_path: Path | None = None) -> list[str]:
 def main() -> None:
     import argparse
 
-    from ssot_toml import discover_design_tomls, load_toml, project_meta
+    from ssot import discover_designs, load_design, project_meta
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--netlist", type=Path, action="append", default=[])
     ns = ap.parse_args()
     cirs = ns.netlist or [
         Path(f"generated_{t.stem.split('_', 2)[-1]}")
-        / f"{project_meta(load_toml(t))['name']}.cir"
-        for t in discover_design_tomls()
+        / f"{project_meta(load_design(t))['name']}.cir"
+        for t in discover_designs()
     ]
     errs = [e for cp in cirs if cp.exists() for e in verify_cir(cir_path=cp)]
     if errs:

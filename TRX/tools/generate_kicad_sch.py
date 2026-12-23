@@ -1,17 +1,19 @@
 import json
 import re
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
 
 import sexpdata as _sexpdata
 from generate_kicad_pcb import get_verified_footprint
 from sexpr import SExpr
 from sexpr import emit_sexpr as _emit_sexpr
-from ssot_toml import split_pin_token
+from ssot import split_pin_token
 
 _SCH_KEYWORDS = frozenset(
     {
         "kicad_sch",
+        "kicad_symbol_lib",
         "version",
         "generator",
         "generator_version",
@@ -104,23 +106,24 @@ def _to_sch_sexp(node: SExpr) -> object:
                         "no_connect",
                     )
                 )
-            ) or (
-                head
-                in (
-                    "symbol",
-                    "lib_id",
-                    "name",
-                    "number",
-                    "global_label",
-                    "reference",
-                    "page",
-                    "uuid",
-                    "generator",
-                    "generator_version",
-                    "paper",
+                or (
+                    head
+                    in (
+                        "symbol",
+                        "lib_id",
+                        "name",
+                        "number",
+                        "global_label",
+                        "reference",
+                        "page",
+                        "uuid",
+                        "generator",
+                        "generator_version",
+                        "paper",
+                    )
+                    and idx == 1
+                    and isinstance(item, str)
                 )
-                and idx == 1
-                and isinstance(item, str)
             ):
                 out.append(item)
             else:
@@ -138,16 +141,19 @@ def _emit_sch_sexpr(node: SExpr) -> str:
 
 
 def parse_ssot(bom_path: Path) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
-    """Loads parts and nets from unified design TOML."""
-    from ssot_toml import _iter_parts, bom_rows_from_toml, load_toml
+    """Loads parts and nets from unified design."""
+    from ssot import _iter_parts, bom_rows, load_design
 
-    data = load_toml(bom_path)
-    rows = bom_rows_from_toml(bom_path)
+    data = load_design(bom_path)
+    rows = bom_rows(bom_path)
     by_ref = dict(_iter_parts(data))
     for r in rows:
         p = by_ref.get(r["Designator"], {})
         r["SpiceModel"] = str(p.get("spice_model", "")).strip()
         r["SpiceValue"] = str(p.get("spice_value", "")).strip()
+        r["SpicePins"] = (
+            diode_sim_pins(dict(p.get("polarity", {}))) if r["SpiceModel"] else ""
+        )
     return (rows, dict(data.get("nets", {})))
 
 
@@ -161,7 +167,12 @@ def _sch_prop(
 
 
 def make_lib_symbol(
-    *, lib_name: str, pin_nums: list[str], fp_filter: str = "*", ref_prefix: str = "U"
+    *,
+    lib_name: str,
+    top_name: str,
+    pin_nums: list[str],
+    fp_filter: str = "*",
+    ref_prefix: str = "U",
 ) -> tuple[SExpr, dict[str, tuple[float, float]]]:
     n = max(len(pin_nums), 1)
     h = round(max(5.08, (n + 1) * 2.54), 2)
@@ -185,7 +196,7 @@ def make_lib_symbol(
         )
     sym: SExpr = [
         "symbol",
-        lib_name,
+        top_name,
         ["in_bom", "yes"],
         ["on_board", "yes"],
         _sch_prop(key="Reference", val=ref_prefix, x=0.0, y=y_top + 1.27),
@@ -223,6 +234,17 @@ def is_spice_modeled(*, spice_model: str = "", fp: str = "") -> bool:
     return bool(spice_model or _spice_dev_from_fp(fp))
 
 
+def diode_sim_pins(polarity: dict[str, str]) -> str:
+    """Sim.Pins for a raw SPICE diode: anode pad = node 1, cathode pad = node 2, from the parts' typed polarity."""
+    anode = sorted((p for p, t in polarity.items() if t == "anode"))
+    cathode = sorted((p for p, t in polarity.items() if t == "cathode"))
+    if not anode or len(cathode) != 1:
+        raise ValueError(
+            f"a modelled diode needs one cathode and an anode declared with Pin polarity, got {polarity}"
+        )
+    return f"{anode[0]}=1 {cathode[0]}=2"
+
+
 def spice_sim_props(
     *,
     des: str,
@@ -232,13 +254,20 @@ def spice_sim_props(
     spice_model: str = "",
     spice_value: str = "",
     fp: str = "",
+    sim_pins: str,
 ) -> list[SExpr]:
     """Emits KiCad 10 Sim.Device/Sim.Name/Sim.Params/Sim.Pins from declarative spice_model or Footprint."""
     if spice_model:
         return [
-            _sch_prop(key="Sim.Device", val="D", x=x, y=y, hide=True),
-            _sch_prop(key="Sim.Params", val=spice_model, x=x, y=y, hide=True),
-            _sch_prop(key="Sim.Pins", val="1=A 2=K", x=x, y=y, hide=True),
+            _sch_prop(key="Sim.Device", val="SPICE", x=x, y=y, hide=True),
+            _sch_prop(
+                key="Sim.Params",
+                val=f'type="D" model="{spice_model}"',
+                x=x,
+                y=y,
+                hide=True,
+            ),
+            _sch_prop(key="Sim.Pins", val=sim_pins, x=x, y=y, hide=True),
         ]
     dev = _spice_dev_from_fp(fp)
     if not dev:
@@ -251,7 +280,7 @@ def spice_sim_props(
     raw_u = m.group(2).replace("µ", "u") if m else ""
     pref = "" if raw_u in ("", "R", "Ω") else raw_u[0]
     sval = spice_value or (
-        "1e-6"
+        "1e-3"
         if re.fullmatch("0(?:\\.0+)?\\s*[RΩ]?", head, re.IGNORECASE)
         else f"{m.group(1)}{pref}"
         if m
@@ -270,10 +299,11 @@ def spice_sim_props(
 
 def build_kicad_sch(
     *, parts: list[dict[str, str]], nets: dict[str, list[str]], skip_refs=None
-) -> str:
+) -> tuple[str, str]:
     root_uuid = str(uuid.uuid4())
     pin_to_net = {pin: net for net, pins in nets.items() for pin in pins}
     lib_defs: list[SExpr] = []
+    lib_file_defs: list[SExpr] = []
     inst_nodes: list[SExpr] = []
     for idx, p in enumerate(parts):
         if p["Designator"] in (skip_refs or set()):
@@ -299,27 +329,35 @@ def build_kicad_sch(
         m_pref = re.match("^[A-Za-z]+", des)
         lib_sym, pin_xy = make_lib_symbol(
             lib_name=lib_name,
+            top_name=f"TRX:{lib_name}",
             pin_nums=list(pin_map.keys()),
             fp_filter=fp_filt,
             ref_prefix=m_pref.group(0) if m_pref else "U",
+        )
+        lib_file_defs.append(
+            make_lib_symbol(
+                lib_name=lib_name,
+                top_name=lib_name,
+                pin_nums=list(pin_map.keys()),
+                fp_filter=fp_filt,
+                ref_prefix=m_pref.group(0) if m_pref else "U",
+            )[0]
         )
         lib_defs.append(lib_sym)
         x = round(50.8 + idx % 12 * 76.2, 2)
         y = round(50.8 + idx // 12 * 114.3, 2)
         sym_inst: list[SExpr] = [
             "symbol",
-            ["lib_id", lib_name],
+            ["lib_id", f"TRX:{lib_name}"],
             ["at", f"{x:.2f}", f"{y:.2f}", "0"],
             ["unit", "1"],
             ["in_bom", "yes"],
             ["on_board", "yes"],
             [
                 "exclude_from_sim",
-                (
-                    "no"
-                    if is_spice_modeled(spice_model=p.get("SpiceModel", ""), fp=fp)
-                    else "yes"
-                ),
+                "no"
+                if is_spice_modeled(spice_model=p.get("SpiceModel", ""), fp=fp)
+                else "yes",
             ],
             ["uuid", str(uuid.uuid4())],
             _sch_prop(key="Reference", val=des, x=x, y=y - 5.08),
@@ -334,6 +372,7 @@ def build_kicad_sch(
                 spice_model=p.get("SpiceModel", ""),
                 spice_value=p.get("SpiceValue", ""),
                 fp=fp,
+                sim_pins=p.get("SpicePins", ""),
             ),
         ]
         extras: list[SExpr] = []
@@ -388,7 +427,19 @@ def build_kicad_sch(
         ["sheet_instances", ["path", "/", ["page", "1"]]],
         ["embedded_fonts", "no"],
     ]
-    return _emit_sch_sexpr(sch) + "\n"
+    return (
+        _emit_sch_sexpr(sch) + "\n",
+        _emit_sch_sexpr(
+            [
+                "kicad_symbol_lib",
+                ["version", "20241209"],
+                ["generator", "ssot_gen"],
+                ["generator_version", "10.0"],
+                *lib_file_defs,
+            ]
+        )
+        + "\n",
+    )
 
 
 def _parse_cli() -> tuple[Path, Path]:
@@ -401,22 +452,20 @@ def _parse_cli() -> tuple[Path, Path]:
     return (ns.design, ns.out_dir)
 
 
-def resolve_net_classes(
-    toml_p: Path, nets: dict[str, list[str]]
-) -> dict[str, list[str]]:
-    """Resolves netclass assignments from [net_classes] in design TOML (defaulting to 'Default')."""
-    from ssot_toml import load_toml
+def resolve_net_classes(design_p: Path, nets: Iterable[str]) -> dict[str, list[str]]:
+    """Resolves netclass assignments from [net_classes] in design (defaulting to 'Default')."""
+    from ssot import load_design
 
-    nc_defs = load_toml(toml_p)["net_classes"]
+    nc_defs = load_design(design_p)["net_classes"]
     by_net = {n: cname for cname, cdef in nc_defs.items() for n in cdef["nets"]}
     return {name: [by_net.get(name, "Default")] for name in nets}
 
 
-def build_design_dru(toml_p: Path) -> str:
+def build_design_dru(design_p: Path) -> str:
     """Builds KiCad 10 .kicad_dru rules from [board.fab_rules] plus net_rules."""
-    from ssot_toml import fab_rules, load_toml, schema_views
+    from ssot import fab_rules, load_design, schema_views
 
-    data = load_toml(toml_p)
+    data = load_design(design_p)
     fr = fab_rules(data)
     base_rules: list[SExpr] = [
         ["version", "1"],
@@ -491,11 +540,11 @@ def build_design_dru(toml_p: Path) -> str:
     return "\n".join(_emit_sexpr(n) for n in base_rules) + "\n"
 
 
-def build_netclass_defs(toml_p: Path) -> list[dict]:
+def build_netclass_defs(design_p: Path) -> list[dict]:
     """Builds KiCad 10 net_settings.classes list from [net_classes] and [board.fab_rules]."""
-    from ssot_toml import fab_rules, load_toml
+    from ssot import fab_rules, load_design
 
-    data = load_toml(toml_p)
+    data = load_design(design_p)
     fr = fab_rules(data)
     nc_defs = data.get("net_classes", {})
     classes = [
@@ -523,26 +572,29 @@ def build_netclass_defs(toml_p: Path) -> list[dict]:
 
 
 def main() -> None:
-    from ssot_toml import exception_refs, fab_rules, load_toml, project_meta
+    from ssot import exception_refs, fab_rules, load_design, project_meta
 
-    toml_p, out_dir = _parse_cli()
-    _data = load_toml(toml_p)
+    design_p, out_dir = _parse_cli()
+    _data = load_design(design_p)
     _fr = fab_rules(_data)
     bname = project_meta(_data)["name"]
     out_dir.mkdir(parents=True, exist_ok=True)
     out_sch = out_dir / f"{bname}.kicad_sch"
     out_pro = out_dir / f"{bname}.kicad_pro"
     out_dru = out_dir / f"{bname}.kicad_dru"
-    parts, nets = parse_ssot(toml_p)
-    out_sch.write_text(
-        build_kicad_sch(
-            parts=parts,
-            nets=nets,
-            skip_refs=exception_refs(data=_data, tag="schematic", kind="skip"),
-        ),
+    parts, nets = parse_ssot(design_p)
+    sch_text, sym_text = build_kicad_sch(
+        parts=parts,
+        nets=nets,
+        skip_refs=exception_refs(data=_data, tag="schematic", kind="skip"),
+    )
+    out_sch.write_text(sch_text, encoding="utf-8")
+    (out_dir / "TRX.kicad_sym").write_text(sym_text, encoding="utf-8")
+    (out_dir / "sym-lib-table").write_text(
+        '(sym_lib_table\n  (version 7)\n  (lib (name "TRX")(type "KiCad")(uri "${KIPRJMOD}/TRX.kicad_sym")(options "")(descr "TRX generated symbols"))\n)\n',
         encoding="utf-8",
     )
-    net_assignments = resolve_net_classes(toml_p, nets)
+    net_assignments = resolve_net_classes(design_p, nets)
     pro_data = {
         "board": {
             "design_settings": {
@@ -590,7 +642,7 @@ def main() -> None:
         "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
         "meta": {"filename": out_pro.name, "version": 3},
         "net_settings": {
-            "classes": build_netclass_defs(toml_p),
+            "classes": build_netclass_defs(design_p),
             "meta": {"version": 4},
             "netclass_assignments": net_assignments,
         },
@@ -632,7 +684,7 @@ def main() -> None:
             "global_label_dangling": "error",
             "hier_label_mismatch": "error",
             "label_dangling": "error",
-            "lib_symbol_issues": "ignore",
+            "lib_symbol_issues": "warning",
             "lib_symbol_mismatch": "error",
             "missing_bidi_pin": "warning",
             "missing_input_pin": "warning",
@@ -656,7 +708,7 @@ def main() -> None:
         },
     }
     out_pro.write_text(json.dumps(pro_data, indent=2) + "\n", encoding="utf-8")
-    out_dru.write_text(build_design_dru(toml_p), encoding="utf-8")
+    out_dru.write_text(build_design_dru(design_p), encoding="utf-8")
     print(
         f"Wrote {out_sch} ({len(parts)} components, {len(nets)} nets) and {out_pro}",
         flush=True,

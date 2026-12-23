@@ -1,10 +1,11 @@
 import faulthandler
+import json
 
 faulthandler.enable()
 import sys
 from pathlib import Path
 
-from ssot_toml import split_pin_token
+from ssot import split_pin_token
 
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
     if _p not in sys.path:
@@ -46,15 +47,10 @@ def _init_custom_fp(
 def parse_ssot(
     bom_path: Path,
 ) -> tuple[list[dict[str, str]], dict[str, list[tuple[str, str]]]]:
-    from ssot_toml import (
-        bom_rows_from_toml,
-        exception_refs,
-        load_toml,
-        resolve_pin_groups,
-    )
+    from ssot import bom_rows, exception_refs, load_design, resolve_pin_groups
 
-    data = load_toml(bom_path)
-    parts = bom_rows_from_toml(bom_path)
+    data = load_design(bom_path)
+    parts = bom_rows(bom_path)
     p_groups = resolve_pin_groups(data)
     skip_net = exception_refs(data=data, tag="netlist", kind="skip")
     nets: dict[str, list[tuple[str, str]]] = {}
@@ -108,13 +104,14 @@ def build_declarative_footprint(
     pnets: dict[str, pcbnew.NETINFO_ITEM],
     dot_max_mm,
 ) -> pcbnew.FOOTPRINT:
-    """Builds any Custom:* footprint from [footprints] TOML geometry in local coords, then places at (x, y)."""
+    """Builds any Custom:* footprint from [footprints] design data geometry in local coords, then places at (x, y)."""
     cw, ch = (float(v) * 0.5 for v in spec["courtyard_mm"])
     fp = _init_custom_fp(board=board, fpid=lib_fp, des=des, val=val, cw=cw, ch=ch)
-    alias = {
-        str(k): str(v)
-        for k, v in (spec["pin_alias"] if "pin_alias" in spec else {}).items()
-    }
+    match spec:
+        case {"pin_alias": pin_alias}:
+            alias = {str(k): str(v) for k, v in pin_alias.items()}
+        case _:
+            alias = {}
     mapped_nets = {alias.get(k, k): v for k, v in pnets.items()}
     raw_pads = spec["pads"]
     pad_items = (
@@ -350,6 +347,8 @@ def build_pcb(
             lid = board.GetLayerID(lname)
             nname = str(ldef["net"])
             if lid >= 0 and nname in net_items:
+                if not ldef["tracks"]:
+                    board.SetLayerType(lid, pcbnew.LT_POWER)
                 z = pcbnew.ZONE(board)
                 z.SetLayer(lid)
                 z.SetNet(net_items[nname])
@@ -377,15 +376,15 @@ def _parse_cli() -> tuple[Path, Path]:
 
 
 def main() -> None:
-    toml_p, out_path = _parse_cli()
+    design_p, out_path = _parse_cli()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    from ssot_toml import _iter_parts, load_toml, schema_views
+    from ssot import _iter_parts, load_design, schema_views
 
-    data = load_toml(toml_p)
+    data = load_design(design_p)
     fp_spec = schema_views(data)
     custom_fps = data.get("footprints", {})
     parts_meta = dict(_iter_parts(data))
-    parts, nets = parse_ssot(toml_p)
+    parts, nets = parse_ssot(design_p)
     build_pcb(
         parts=parts,
         nets=nets,
@@ -393,6 +392,25 @@ def main() -> None:
         fp_spec=fp_spec,
         custom_fps=custom_fps,
         parts_meta=parts_meta,
+    )
+    from generate_kicad_sch import build_netclass_defs, resolve_net_classes
+
+    out_pro = out_path.with_suffix(".kicad_pro")
+    net_settings = {
+        "classes": build_netclass_defs(design_p),
+        "meta": {"version": 4},
+        "netclass_assignments": resolve_net_classes(design_p, nets),
+    }
+    out_pro.write_text(
+        json.dumps(
+            {
+                "meta": {"filename": out_pro.name, "version": 3},
+                "net_settings": net_settings,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
     )
     print(
         f"Wrote {out_path} ({len(parts)} footprints staged cleanly, {len(nets)} nets)",

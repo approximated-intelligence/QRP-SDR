@@ -1,11 +1,11 @@
-"""Generates subsystem-clustered Graphviz DOT topology from unified design TOML."""
+"""Generates subsystem-clustered Graphviz DOT topology from unified design."""
 
 import argparse
 import os
 import tempfile
 from pathlib import Path
 
-from ssot_toml import bom_rows_from_toml, load_toml, split_pin_token
+from ssot import bom_rows, load_design, split_pin_token
 
 
 def atomic_write(target: Path, content: str) -> None:
@@ -16,17 +16,17 @@ def atomic_write(target: Path, content: str) -> None:
 
 
 def load_design_graph(
-    toml_path: Path,
+    design_path: Path,
 ) -> tuple[
     dict[str, dict[str, str]],
     dict[str, list[tuple[str, str]]],
     dict[str, str],
     set[str],
 ]:
-    from ssot_toml import _iter_macros, pour_nets
+    from ssot import _iter_macros, pour_nets
 
-    data = load_toml(toml_path)
-    bom = {r["Designator"]: r for r in bom_rows_from_toml(toml_path)}
+    data = load_design(design_path)
+    bom = {r["Designator"]: r for r in bom_rows(design_path)}
     ref_cluster = {
         ref: str(m.get("cluster", mname))
         for mname, m in _iter_macros(data)

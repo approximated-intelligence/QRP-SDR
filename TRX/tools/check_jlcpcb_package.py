@@ -16,12 +16,12 @@ def _parse_cli() -> tuple[Path, Path, bool]:
     return (ns.gen_dir, ns.design, ns.placed_only)
 
 
-from ssot_toml import exception_refs, fab_rules, load_toml, pour_nets, project_meta
+from ssot import exception_refs, fab_rules, load_design, pour_nets, project_meta
 
 GEN_DIR, BOM_PATH, PLACED_ONLY = _parse_cli()
 if not BOM_PATH.exists():
-    sys.exit(f"FAILED (missing required design TOML: {BOM_PATH})")
-_DATA = load_toml(BOM_PATH)
+    sys.exit(f"FAILED (missing required design: {BOM_PATH})")
+_DATA = load_design(BOM_PATH)
 _META = project_meta(_DATA)
 _FAB = fab_rules(_DATA)
 BOARD_NAME = _META["name"]
@@ -32,12 +32,12 @@ DRC_PATH = GEN_DIR / "drc_report.rpt"
 PCB_PATH = GEN_DIR / f"{BOARD_NAME}.kicad_pcb"
 
 
-def _fp_view(toml_p: Path) -> dict:
-    from ssot_toml import load_toml, schema_views
+def _fp_view(design_p: Path) -> dict:
+    from ssot import load_design, schema_views
 
     return (
-        schema_views(load_toml(toml_p))
-        if toml_p.exists()
+        schema_views(load_design(design_p))
+        if design_p.exists()
         else {
             "board": {},
             "macros": {},
@@ -50,7 +50,7 @@ def _fp_view(toml_p: Path) -> dict:
 
 
 def audit_trace_lengths(pcb_path: Path) -> list[str]:
-    """Audits routed copper lengths and skew against net_rules in design TOML."""
+    """Audits routed copper lengths and skew against net_rules in design."""
     if not pcb_path.exists():
         return [f"Missing input: {pcb_path}"]
     lengths: dict[str, float] = {}
@@ -314,11 +314,6 @@ def audit_digital_in_rf_zone(pcb_path: Path, cpl_path: Path) -> list[str]:
     rules, macros = (fp["rules"], fp["macros"])
     with cpl_path.open(encoding="utf-8") as fh:
         rows = {(r.get("Ref") or "").strip(): r for r in csv.DictReader(fh)}
-    part_bands = {
-        ref: set(rules.get(m, {}).get("susceptible", ()))
-        for m, pl in macros.items()
-        for ref in pl
-    }
     net_bands: dict[str, set[str]] = {}
     for nname, toks in _DATA.get("nets", {}).items():
         if nname not in POUR_NETS:
@@ -347,7 +342,7 @@ def audit_digital_in_rf_zone(pcb_path: Path, cpl_path: Path) -> list[str]:
                 "F.Cu" if r["Side"].strip() == "top" else "B.Cu",
             )
             for ref, r in rows.items()
-            if sband in part_bands.get(ref, ())
+            if ref in {r for m in idef["victims"] for r in macros[m]}
         ]
         inside: dict[str, float] = {}
         for s in segs:
@@ -381,6 +376,23 @@ def audit_digital_in_rf_zone(pcb_path: Path, cpl_path: Path) -> list[str]:
     return errs
 
 
+def audit_tracks_off_planes(pcb_path: Path) -> list[str]:
+    """Layers the design closes to tracks ("tracks": False) carry only their plane; a track there cuts it."""
+    planes = {
+        n
+        for n, d in _fp_view(BOM_PATH)["board"]["layer"].items()
+        if isinstance(d, dict) and d.get("tracks") is False
+    }
+    counts: dict[str, int] = {}
+    for seg in parse_pcb_copper(pcb_path):
+        if seg.layer in planes:
+            counts[seg.layer] = counts.get(seg.layer, 0) + 1
+    return [
+        f"{pcb_path}: {n} track segments on plane layer {layer}"
+        for layer, n in sorted(counts.items())
+    ]
+
+
 def audit_placement_rules(pcb_path: Path) -> list[str]:
     """Audits all placed footprints (including DNP mounting holes) against at, rot, ordering, min_mm, max_mm, and courtyard overlap."""
     if not pcb_path.exists():
@@ -390,7 +402,7 @@ def audit_placement_rules(pcb_path: Path) -> list[str]:
         measure_footprint,
         overlaps,
     )
-    from ssot_toml import board_landmarks
+    from ssot import board_landmarks
 
     pcbnew, board = _load_board(pcb_path)
     fp_view = _fp_view(BOM_PATH)
@@ -493,8 +505,8 @@ def audit_placement_rules(pcb_path: Path) -> list[str]:
 
 
 def audit_ble_keepout_and_silkscreen(pcb_path: Path) -> list[str]:
-    """Verifies TOML keepout zones, 100% silkscreen designator coverage, and zero silk-to-pad/silk overlap."""
-    from ssot_toml import silkscreen_refs
+    """Verifies design data keepout zones, 100% silkscreen designator coverage, and zero silk-to-pad/silk overlap."""
+    from ssot import silkscreen_refs
 
     want_silk = silkscreen_refs(_DATA)
     if not pcb_path.exists():
@@ -604,7 +616,7 @@ def audit_sides(
     bom_rows: dict[str, dict[str, str]], cpl_rows: dict[str, dict[str, str]]
 ) -> list[str]:
     """Fails when BOM Side disagrees with CPL Side, or a capacitor sits opposite its macro IC."""
-    from ssot_toml import resolve_ic_pins
+    from ssot import resolve_ic_pins
 
     side = {r: (row.get("Side") or "").strip().lower() for r, row in bom_rows.items()}
     errs: list[str] = []
@@ -651,9 +663,9 @@ def main() -> None:
             errors.append(f"Missing or empty fabrication file: {fpath}")
     if not BOM_PATH.exists() or not CPL_PATH.exists():
         sys.exit(f"FAILED (missing {BOM_PATH} or {CPL_PATH})")
-    from ssot_toml import bom_rows_from_toml
+    from ssot import bom_rows
 
-    bom_rows = {r["Designator"]: r for r in bom_rows_from_toml(BOM_PATH)}
+    bom_rows = {r["Designator"]: r for r in bom_rows(BOM_PATH)}
     with CPL_PATH.open(encoding="utf-8") as fh:
         cpl_rows = {
             r["Ref"].strip(): r
@@ -761,6 +773,7 @@ def main() -> None:
     errors.extend(audit_placement_rules(PCB_PATH))
     errors.extend(audit_sides(bom_rows, cpl_rows))
     errors.extend(audit_digital_in_rf_zone(PCB_PATH, CPL_PATH))
+    errors.extend(audit_tracks_off_planes(PCB_PATH))
     errors.extend(audit_copper_parse_sanity(PCB_PATH))
     print(
         f"Target: {GEN_DIR} | BOM: {len(bom_rows)} | CPL: {len(cpl_rows)} | Gerbers: {len(REQUIRED_GERBERS)}",

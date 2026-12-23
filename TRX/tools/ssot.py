@@ -1,11 +1,60 @@
-"""Shared SSOT loader for unified design TOML files."""
+"""Shared SSOT loader: the design modules in src (data in Python syntax, read with ast) and the
+part and block library in src/library (tools/lib_loader.py)."""
 
+import ast
 import csv
 import os
 import tempfile
 from pathlib import Path
 
-import tomlkit
+from hier_netlist import FlatNetlist, compile_design
+from lib_loader import load_library
+from netlist_lang import Domain
+
+
+def _data(*, path: Path, node: ast.expr) -> object:
+    """Evaluates one design value: literals, lists, dicts with string keys, dict(key=value, ...)."""
+    match node:
+        case ast.Constant(value=v) if isinstance(v, (str, int, float, bool)):
+            return v
+        case ast.UnaryOp(op=ast.USub(), operand=ast.Constant(value=v)) if isinstance(
+            v, (int, float)
+        ):
+            return -v
+        case ast.List(elts=elts) | ast.Tuple(elts=elts):
+            return [_data(path=path, node=e) for e in elts]
+        case ast.Dict(keys=keys, values=values) if all(
+            isinstance(k, ast.Constant) and isinstance(k.value, str) for k in keys
+        ):
+            return {
+                str(k.value): _data(path=path, node=v)
+                for k, v in zip(keys, values, strict=True)
+                if isinstance(k, ast.Constant)
+            }
+        case ast.Call(func=ast.Name(id="dict"), args=[], keywords=kws) if all(
+            k.arg for k in kws
+        ):
+            return {str(k.arg): _data(path=path, node=k.value) for k in kws}
+    raise ValueError(
+        f"{path}:{getattr(node, 'lineno', 0)}: not design data: {ast.unparse(node)}"
+    )
+
+
+def _read_design(path: Path) -> dict:
+    """Reads a design module: top-level NAME = <data> statements only; nothing is imported or run."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    out: dict = {}
+    for stmt in tree.body:
+        match stmt:
+            case ast.Assign(targets=[ast.Name(id=name)], value=value) if (
+                name not in out
+            ):
+                out[name] = _data(path=path, node=value)
+            case _:
+                raise ValueError(
+                    f"{path}:{stmt.lineno}: a design file holds only NAME = <data> lines, each once"
+                )
+    return out
 
 
 def _iter_parts(data: dict) -> list[tuple[str, dict]]:
@@ -77,32 +126,30 @@ def fab_rules(data: dict) -> dict[str, float]:
     return {k: float(v) for k, v in fr.items()}
 
 
-def _load_raw_with_extends(*, toml_path: Path, seen: set[Path] | None = None) -> dict:
-    resolved = toml_path.resolve()
+def _load_raw(*, design_path: Path, seen: set[Path] | None = None) -> dict:
+    resolved = design_path.resolve()
     chain = seen or set()
     if resolved in chain:
-        raise ValueError(f"Cyclic TOML extends detected at {toml_path}")
+        raise ValueError(f"Cyclic design extends detected at {design_path}")
     chain.add(resolved)
-    data = tomlkit.parse(toml_path.read_text(encoding="utf-8"))
+    data = _read_design(design_path)
     parents = data.get("extends")
     if not parents:
         return data
     merged: dict = {}
     for rel in [parents] if isinstance(parents, str) else list(parents):
-        parent_p = (toml_path.parent / rel).resolve()
+        parent_p = (design_path.parent / f"{rel}.py").resolve()
         if not parent_p.exists():
             raise FileNotFoundError(
-                f"{toml_path}: extended base file not found: {parent_p}"
+                f"{design_path}: extended base file not found: {parent_p}"
             )
-        merged = _deep_merge_toml(
-            merged, _load_raw_with_extends(toml_path=parent_p, seen=set(chain))
-        )
-    return _deep_merge_toml(merged, data)
+        merged = _deep_merge(merged, _load_raw(design_path=parent_p, seen=set(chain)))
+    return _deep_merge(merged, data)
 
 
-def export_bom_csv(toml_path: Path, out_csv: Path) -> None:
-    """Exports JLCPCB-compatible BOM CSV from unified design TOML."""
-    rows = bom_rows_from_toml(toml_path)
+def export_bom_csv(design_path: Path, out_csv: Path) -> None:
+    """Exports JLCPCB-compatible BOM CSV from a design."""
+    rows = bom_rows(design_path)
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=out_csv.parent, prefix=".tmp_")
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
@@ -123,26 +170,26 @@ def export_bom_csv(toml_path: Path, out_csv: Path) -> None:
     os.replace(tmp, out_csv)
 
 
-def discover_design_tomls(*, src_dir: Path = Path("src")) -> list[Path]:
-    """Discovers all concrete variant *.toml design SSOT files (excluding base templates)."""
+def discover_designs(*, src_dir: Path = Path("src")) -> list[Path]:
+    """Discovers all concrete variant design modules in src_dir: those with a variant, a library and a board."""
     found: list[Path] = []
-    for p in sorted(src_dir.glob("*.toml")):
-        raw = tomlkit.parse(p.read_text(encoding="utf-8"))
+    for p in sorted(src_dir.glob("*.py")):
+        raw = _read_design(p)
         if "variant" not in raw:
             continue
-        merged = _load_raw_with_extends(toml_path=p)
-        if {"parts", "nets"} <= set(merged) and any(
-            k in merged for k in ("board", "floorplan")
-        ):
+        merged = _load_raw(design_path=p)
+        if "library" in merged and any(k in merged for k in ("board", "floorplan")):
             found.append(p)
     if not found:
-        raise FileNotFoundError(f"No concrete variant *.toml files found in {src_dir}")
+        raise FileNotFoundError(
+            f"No concrete variant design modules found in {src_dir}"
+        )
     return found
 
 
-def global_sourcing_map(toml_path: Path) -> dict[str, dict[str, str]]:
-    """Returns JLCPCB Global Sourcing part metadata declared in [global_sourcing] of design TOML."""
-    data = load_toml(toml_path)
+def global_sourcing_map(design_path: Path) -> dict[str, dict[str, str]]:
+    """Returns JLCPCB Global Sourcing part metadata declared in global_sourcing of a design."""
+    data = load_design(design_path)
     out: dict[str, dict[str, str]] = {}
     for code, entry in data.get("global_sourcing", {}).items():
         c = str(code).strip()
@@ -209,58 +256,12 @@ def board_landmarks(
     }
 
 
-def _to_tomlkit_val(val):
-    if isinstance(val, dict):
-        tbl = tomlkit.inline_table()
-        for k, v in val.items():
-            tbl[k] = _to_tomlkit_val(v)
-        return tbl
-    if isinstance(val, list):
-        arr = tomlkit.array()
-        if val and all(isinstance(x, dict) for x in val):
-            arr.multiline(True)
-        for x in val:
-            arr.append(_to_tomlkit_val(x))
-        return arr
-    return tomlkit.item(val)
-
-
-def save_toml(toml_path: Path, data: dict) -> bool:
-    """Writes mutated dict changes back across toml_path and its extended parents atomically."""
-    doc = tomlkit.parse(toml_path.read_text(encoding="utf-8"))
-    before = doc.unwrap()
-    parents = doc.get("extends")
-    if parents:
-        for rel in [parents] if isinstance(parents, str) else list(parents):
-            save_toml((toml_path.parent / rel).resolve(), data)
-    for k in list(doc.keys()):
-        if k not in data:
-            continue
-        if isinstance(doc[k], dict) and isinstance(data[k], dict):
-            for sub_k in list(doc[k].keys()):
-                if sub_k in data[k] and doc[k][sub_k] != data[k][sub_k]:
-                    doc[k][sub_k] = _to_tomlkit_val(data[k][sub_k])
-        elif doc[k] != data[k]:
-            doc[k] = _to_tomlkit_val(data[k])
-    after = doc.unwrap()
-    if after == before:
-        return False
-    out = tomlkit.dumps(doc)
-    if tomlkit.parse(out).unwrap() != after:
-        raise ValueError(f"{toml_path}: serialized TOML failed round-trip check")
-    fd, tmp = tempfile.mkstemp(dir=toml_path.parent, prefix=".tmp_")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(out)
-    os.replace(tmp, toml_path)
-    return True
-
-
 def schema_views(data: dict) -> dict:
     """Returns normalized board/macros/rules views from schema_version 2.0 keyed tables."""
     macros = resolve_macros(data)[0]
     rules, iso, stitch, nrules = ({}, {}, {}, {})
     for mname, m in _iter_macros(data):
-        ent = {k: m[k] for k in ("emit", "susceptible") if k in m}
+        ent = {k: m[k] for k in ("domain", "emit", "susceptible") if k in m}
         if ent:
             rules[mname] = ent
     for rname, r in _iter_rules(data):
@@ -305,6 +306,22 @@ def schema_views(data: dict) -> dict:
                 if s.get("type") == "plane" and "net" in s
             },
         )
+    for iname, idef in iso.items():
+        if not {idef["emit"], idef["susceptible"]} <= {d.value for d in Domain}:
+            raise ValueError(
+                f"isolation rule {iname!r}: emit and susceptible must be one of {[d.value for d in Domain][1:]}"
+            )
+        idef["emitters"] = sorted(
+            (m for m, r in rules.items() if idef["emit"] in r.get("emit", ()))
+        )
+        idef["victims"] = sorted(
+            (
+                m
+                for m, r in rules.items()
+                if r.get("domain") == idef["susceptible"]
+                and idef["emit"] in r.get("susceptible", ())
+            )
+        )
     return {
         "board": brd,
         "macros": macros,
@@ -315,21 +332,100 @@ def schema_views(data: dict) -> dict:
     }
 
 
-def _deep_merge_toml(base: dict, child: dict) -> dict:
+def _deep_merge(base: dict, child: dict) -> dict:
     out = dict(base)
     for k, v in child.items():
         if k == "extends":
             continue
         if isinstance(out.get(k), dict) and isinstance(v, dict):
-            out[k] = _deep_merge_toml(out[k], v)
+            out[k] = _deep_merge(out[k], v)
         else:
             out[k] = v
     return out
 
 
-def load_toml(toml_path: Path) -> dict:
-    """Loads design TOML with recursive extends and resolves effective top/bottom side per part."""
-    data = _load_raw_with_extends(toml_path=toml_path)
+LIBRARY_PART_KEYS: tuple[str, ...] = (
+    "dnp",
+    "category",
+    "spice_model",
+    "spice_value",
+    "pinouts",
+    "legends",
+    "polarity",
+    "underside",
+)
+
+
+def board_netlist(*, data: dict, src_dir: Path) -> FlatNetlist:
+    """Compiles the design's library (top block, optional block replacements) into the flat board netlist."""
+    lib = dict(data["library"])
+    defs = load_library(lib_dir=src_dir / str(lib.get("path", "library")))
+    for old, new in dict(lib.get("replace", {})).items():
+        if old not in defs or new not in defs:
+            raise ValueError(
+                f"[library.replace] names an unknown block: {old!r} -> {new!r}"
+            )
+        defs[old] = defs[new]
+    return compile_design(
+        defs=defs,
+        top=str(lib["top"]),
+        custom_fps=dict(data.get("footprints", {})),
+        annotation=dict(dict(data.get("project", {})).get("annotation", {})),
+    )
+
+
+def library_board(*, data: dict, src_dir: Path) -> tuple[dict, dict, FlatNetlist]:
+    """The flat parts and nets tables of the board netlist, in the form the tools read, and the netlist."""
+    flat = board_netlist(data=data, src_dir=src_dir)
+    parts = {
+        ref: {
+            "value": p.get("value", ""),
+            "footprint": p["footprint"],
+            "lcsc": p.get("lcsc", ""),
+            **{k: p[k] for k in LIBRARY_PART_KEYS if p.get(k)},
+        }
+        for ref, p in sorted(flat.parts.items())
+    }
+    nets = {
+        name: [
+            f"{ref}.{pad}({flat.parts[ref]['pin_names'][pad]})"
+            if flat.parts[ref]["pin_names"].get(pad, pad) != pad
+            else f"{ref}.{pad}"
+            for ref, _, pad in (t.partition(".") for t in toks)
+        ]
+        for name, toks in flat.nets.items()
+    }
+    return (parts, nets, flat)
+
+
+def merge_block_data(*, data: dict, flat: FlatNetlist) -> None:
+    """Adds the macros, rules and IC pin declarations of the library blocks to the design's own; a name the
+    design also uses is an error."""
+    for key, found in (
+        ("macros", flat.macros),
+        ("rules", flat.rules),
+        ("pinouts", flat.pinouts),
+    ):
+        own = dict(data.get(key, {}))
+        clash = sorted(set(own) & set(found))
+        if clash:
+            raise ValueError(
+                f"{key} declared both in the design and in library blocks: {clash}"
+            )
+        data[key] = {**own, **found}
+
+
+def load_design(design_path: Path) -> dict:
+    """Loads a design with recursive extends, compiles its library netlist, and resolves effective top/bottom side per part."""
+    data = _load_raw(design_path=design_path)
+    if "library" not in data or "parts" in data or "nets" in data:
+        raise ValueError(
+            f"{design_path}: the netlist comes only from library (src/library); parts and nets are not accepted"
+        )
+    data["parts"], data["nets"], flat = library_board(
+        data=data, src_dir=design_path.parent
+    )
+    merge_block_data(data=data, flat=flat)
     macros, _ = resolve_macros(data)
     by_dom: dict[str, list[str]] = {}
     for mname, m in _iter_macros(data):
@@ -365,9 +461,9 @@ def load_toml(toml_path: Path) -> dict:
     return data
 
 
-def bom_rows_from_toml(toml_path: Path) -> list[dict[str, str]]:
-    """Returns JLCPCB-compatible BOM row dicts from unified TOML."""
-    data = load_toml(toml_path)
+def bom_rows(design_path: Path) -> list[dict[str, str]]:
+    """Returns JLCPCB-compatible BOM row dicts from a design."""
+    data = load_design(design_path)
     sides = data["_resolved_sides"]
     return [
         {
@@ -382,18 +478,13 @@ def bom_rows_from_toml(toml_path: Path) -> list[dict[str, str]]:
     ]
 
 
-def resolve_pin_legends(toml_path: Path) -> dict[str, dict[str, str]]:
-    """Generates connector silkscreen legends from [pinouts] or parts[].pinouts."""
-    data = load_toml(toml_path)
+def resolve_pin_legends(design_path: Path) -> dict[str, dict[str, str]]:
+    """Returns ref -> pad -> silkscreen label: part labels and pin labels set in the library blocks."""
+    data = load_design(design_path)
     rules = schema_views(data)["rules"]
-    pinouts_sec = data.get("pinouts", {})
     out: dict[str, dict[str, str]] = {}
     for ref, part in _iter_parts(data):
-        raw_po = (
-            pinouts_sec.get(ref, {}).get("legends")
-            or pinouts_sec.get(ref, {}).get("pinouts")
-            or part.get("pinouts", {})
-        )
+        raw_po = {**part.get("legends", {}), **part.get("pinouts", {})}
         pout = {str(k): str(v) for k, v in raw_po.items()}
         ovr = rules.get(ref, {}).get("legends")
         if isinstance(ovr, list):

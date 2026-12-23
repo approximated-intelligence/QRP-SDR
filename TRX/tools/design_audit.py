@@ -3,7 +3,7 @@
 "Per-variant KiCad 10 static footprint, API, CLI, and S-expression schema audit."
 import sys as _sys
 
-from ssot_toml import bom_rows_from_toml, discover_design_tomls, load_toml
+from ssot import bom_rows, discover_designs, load_design
 
 for _p in ("/usr/lib/python3/dist-packages", "/usr/local/lib/python3/dist-packages"):
     if _p not in _sys.path:
@@ -44,7 +44,7 @@ def check_spice_values(bom_p: Path) -> list[str]:
     from generate_kicad_sch import is_spice_modeled, spice_sim_props
 
     errs: list[str] = []
-    for row in bom_rows_from_toml(bom_p):
+    for row in bom_rows(bom_p):
         des, val, fp = (
             (row.get("Designator") or "").strip(),
             (row.get("Comment") or "").strip(),
@@ -53,7 +53,9 @@ def check_spice_values(bom_p: Path) -> list[str]:
         if des and is_spice_modeled(spice_model="", fp=fp):
             props = {
                 str(p[1]): str(p[2])
-                for p in spice_sim_props(des=des, val=val, x=0.0, y=0.0, fp=fp)
+                for p in spice_sim_props(
+                    des=des, val=val, x=0.0, y=0.0, fp=fp, sim_pins=""
+                )
                 if isinstance(p, list) and len(p) >= 3
             }
             if "Sim.Params" not in props:
@@ -76,7 +78,7 @@ def check_spice_prefixes(bom_p: Path) -> list[str]:
 
     errs: list[str] = []
     remap = (("BPF_C", "C_BPF_C"), ("BPF_L", "L_BPF_L"), ("FB", "L_FB"))
-    for row in bom_rows_from_toml(bom_p):
+    for row in bom_rows(bom_p):
         des = (row.get("Designator") or "").strip()
         if des and is_spice_modeled(spice_model=""):
             eff = next(
@@ -95,16 +97,16 @@ def check_spice_prefixes(bom_p: Path) -> list[str]:
 
 
 def check_footprint_libraries(bom_p: Path) -> list[str]:
-    """Verifies every BOM part footprint exists either in KICAD_FP_DIR or in [footprints] of design TOML."""
+    """Verifies every BOM part footprint exists either in KICAD_FP_DIR or in [footprints] of design."""
     if not KICAD_FP_DIR.exists():
         return [f"KICAD_FP_DIR not found: {KICAD_FP_DIR}"]
     if not bom_p.exists():
         return [f"BOM not found: {bom_p}"]
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     custom_fps = data.get("footprints", {})
     errs: list[str] = []
     seen: set[tuple[str, str]] = set()
-    for row in bom_rows_from_toml(bom_p):
+    for row in bom_rows(bom_p):
         des = (row.get("Designator") or "").strip()
         fp = (row.get("Footprint") or "").strip()
         if not des or (des, fp) in seen:
@@ -158,7 +160,7 @@ def check_netlist_and_ic_specs(bom_p: Path, gen_dir: Path) -> list[str]:
     """Runs all static BOM/netlist/IC pinout/PSRR checks from audit_netlist.py in one pass."""
     import audit_netlist as an
 
-    data, bom = (load_toml(bom_p), an.load_bom(bom_p))
+    data, bom = (load_design(bom_p), an.load_bom(bom_p))
     pin_to_net, net_to_pins = an.parse_netlist(bom_p)
     errs = (
         an.audit_no_legacy_designators(data, bom, pin_to_net, {})
@@ -172,17 +174,17 @@ def check_netlist_and_ic_specs(bom_p: Path, gen_dir: Path) -> list[str]:
 
 
 def check_kicad_annotation_suffixes(bom_p: Path) -> list[str]:
-    """Verifies every part and net-pin ref in src/trx_v4_*.toml ends with digits."""
-    from ssot_toml import bom_rows_from_toml
+    """Verifies every part and net-pin ref in src/trx_v4_*.py ends with digits."""
+    from ssot import bom_rows
 
     errs: list[str] = []
-    for row in bom_rows_from_toml(bom_p):
+    for row in bom_rows(bom_p):
         des = row["Designator"]
         if des and (not des[-1].isdigit()):
             errs.append(
                 f"[ANNOTATION_SUFFIX] {bom_p.name}: {des!r} must end with digits"
             )
-    for net_name, toks in load_toml(bom_p).get("nets", {}).items():
+    for net_name, toks in load_design(bom_p).get("nets", {}).items():
         for tok in toks:
             if "." in tok:
                 ref = tok.split(".", 1).pop(0).strip()
@@ -202,17 +204,14 @@ def check_handover_designator_ssot(boms: list[Path]) -> list[str]:
     """Parses project docs declared in [project].docs and verifies designators against all variant BOMs."""
     from markdown_it import MarkdownIt
 
-    all_boms = sorted({*boms, *discover_design_tomls()})
+    all_boms = sorted({*boms, *discover_designs()})
     valid_refs = {
-        r["Designator"].strip()
-        for bp in all_boms
-        if bp.exists()
-        for r in bom_rows_from_toml(bp)
+        r["Designator"].strip() for bp in all_boms if bp.exists() for r in bom_rows(bp)
     }
     docs: set[Path] = set()
     for bp in all_boms:
         if bp.exists():
-            meta = load_toml(bp).get("project", {})
+            meta = load_design(bp).get("project", {})
             docs.update(Path(d) for d in meta.get("docs", ()))
     tok_re = re.compile(
         "(?<![A-Za-z0-9_\\.])((?:U_|J_|D_|Q_|R_|C_|L_|X_|Y_|SW_|TP_|LED_|BPF_)[A-Za-z0-9_]*\\d+)(?![A-Za-z0-9_.])"
@@ -238,7 +237,7 @@ def check_handover_designator_ssot(boms: list[Path]) -> list[str]:
 def check_bom_sides(bom_p: Path) -> list[str]:
     """Verifies every part has an explicit top/bottom Side resolved from rules."""
     errs = []
-    for ref, pdef in load_toml(bom_p).get("parts", {}).items():
+    for ref, pdef in load_design(bom_p).get("parts", {}).items():
         if isinstance(pdef, dict) and "side" in pdef:
             errs.append(
                 f"[PART_DIRECT_SIDE] {bom_p.name}: parts.{ref} specifies 'side' directly; declare side in [rules]"
@@ -246,7 +245,7 @@ def check_bom_sides(bom_p: Path) -> list[str]:
     errs.extend(
         [
             f"[BOM_SIDE_VAL] {bom_p.name}: {r['Designator']} has invalid Side={r['Side']!r}"
-            for r in bom_rows_from_toml(bom_p)
+            for r in bom_rows(bom_p)
             if r["Designator"] and r["Side"] not in ("top", "bottom")
         ]
     )
@@ -254,9 +253,9 @@ def check_bom_sides(bom_p: Path) -> list[str]:
 
 
 def check_floorplan_ssot(bom_p: Path) -> list[str]:
-    from ssot_toml import exception_refs, pour_nets, resolve_macros, schema_views
+    from ssot import exception_refs, pour_nets, resolve_macros, schema_views
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     fp = schema_views(data)
     brd = fp["board"]
     errs: list[str] = []
@@ -265,7 +264,7 @@ def check_floorplan_ssot(bom_p: Path) -> list[str]:
     skip_macro = exception_refs(data=data, tag="macro", kind="skip")
     bom_sides = {
         r["Designator"]: r["Side"]
-        for r in bom_rows_from_toml(bom_p)
+        for r in bom_rows(bom_p)
         if r["Designator"] not in skip_macro
     }
     all_macros, top_macros = resolve_macros(data)
@@ -325,11 +324,11 @@ def check_floorplan_ssot(bom_p: Path) -> list[str]:
 
 
 def check_part_pinouts(bom_p: Path) -> list[str]:
-    """Verifies every pinout entry on parts in design TOML matches its connected net."""
+    """Verifies every pinout entry on parts in design matches its connected net."""
     from audit_netlist import parse_netlist
-    from ssot_toml import _iter_parts, project_meta
+    from ssot import _iter_parts, project_meta
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     pin_to_net, _ = parse_netlist(bom_p)
     aliases = project_meta(data)["pinout_aliases"]
     errs: list[str] = []
@@ -359,12 +358,12 @@ def _parse_cli() -> tuple[list[Path], Path | None]:
     ap.add_argument("--design", type=Path, action="append", default=[])
     ap.add_argument("--out-md", type=Path, default=None)
     ns = ap.parse_args()
-    return (ns.design or discover_design_tomls(), ns.out_md)
+    return (ns.design or discover_designs(), ns.out_md)
 
 
-def check_toml_schema_coverage(bom_p: Path) -> list[str]:
+def check_design_schema_coverage(bom_p: Path) -> list[str]:
     """Fails if top-level or nested keys in [board], [parts], or [rules] have no consumer in tools/*.py."""
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     tool_consts: set[str] = set()
     for py_p in TOOLS:
         if py_p.name == "kicad_10_audit.py":
@@ -388,15 +387,15 @@ def check_toml_schema_coverage(bom_p: Path) -> list[str]:
     ignored = {"layer", "fab_rules", "applies_to", "type"}
     missing = sorted(k for k in declared - ignored if k not in tool_consts)
     return [
-        f"[UNIMPLEMENTED_TOML_KEY] {bom_p.name}: key {k!r} declared in TOML but never read in tools/*.py"
+        f"[UNIMPLEMENTED_design data_KEY] {bom_p.name}: key {k!r} declared in design data but never read in tools/*.py"
         for k in missing
     ]
 
 
-def check_toml_rule_schemas(bom_p: Path) -> list[str]:
-    from ssot_toml import schema_views
+def check_design_rule_schemas(bom_p: Path) -> list[str]:
+    from ssot import schema_views
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     fp_brd = schema_views(data)["board"]
     star_keys: set[str] = set()
     for rdef in data.get("rules", {}).values():
@@ -413,21 +412,20 @@ def check_toml_rule_schemas(bom_p: Path) -> list[str]:
         "rdef_sf": set(),
     }
     for py_p in TOOLS:
-        if py_p.name in ("kicad_10_audit.py", "ssot_toml.py"):
+        if py_p.name in ("kicad_10_audit.py", "ssot.py"):
             continue
         tree = ast.parse(py_p.read_text(encoding="utf-8"), filename=str(py_p))
         for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
             guarded: set[tuple[str, str]] = set()
             for n in ast.walk(fn):
-                if isinstance(n, ast.Compare) and any(
-                    isinstance(op, (ast.In, ast.NotIn)) for op in n.ops
+                if (
+                    isinstance(n, ast.Compare)
+                    and any(isinstance(op, (ast.In, ast.NotIn)) for op in n.ops)
+                    and isinstance(n.left, ast.Constant)
+                    and isinstance(n.left.value, str)
+                    and isinstance(n.comparators[0], ast.Name)
                 ):
-                    if (
-                        isinstance(n.left, ast.Constant)
-                        and isinstance(n.left.value, str)
-                        and isinstance(n.comparators[0], ast.Name)
-                    ):
-                        guarded.add((n.comparators[0].id, n.left.value))
+                    guarded.add((n.comparators[0].id, n.left.value))
             bucket = (
                 "rdef_at"
                 if fn.name == "extract_rigid_anchors"
@@ -512,12 +510,12 @@ def check_toml_rule_schemas(bom_p: Path) -> list[str]:
 
 def check_placement_sanity(bom_p: Path) -> list[str]:
     """Statically catches cross-side test points, cross-side/overlong flow chains, and edge-rail overflow."""
-    from ssot_toml import bom_rows_from_toml, pour_nets, resolve_ic_pins, schema_views
+    from ssot import bom_rows, pour_nets, resolve_ic_pins, schema_views
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     fp = schema_views(data)
-    sides = {r["Designator"]: r["Side"] for r in bom_rows_from_toml(bom_p)}
-    fps = {r["Designator"]: r["Footprint"] for r in bom_rows_from_toml(bom_p)}
+    sides = {r["Designator"]: r["Side"] for r in bom_rows(bom_p)}
+    fps = {r["Designator"]: r["Footprint"] for r in bom_rows(bom_p)}
     ic_set = set(resolve_ic_pins(data))
     pours = pour_nets(data)
     errs: list[str] = []
@@ -562,15 +560,15 @@ def check_placement_sanity(bom_p: Path) -> list[str]:
 
 def check_edge_overhang_and_self_guards(bom_p: Path) -> list[str]:
     """Verifies at/edge inset_mm prevents courtyard overhang past Edge.Cuts and catches self-referencing rules."""
-    from ssot_toml import bom_rows_from_toml, schema_views
+    from ssot import bom_rows, schema_views
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     fp = schema_views(data)
     rules, macros = (fp["rules"], fp["macros"])
     star = rules.get("*", {})
     edge_min = float(star.get("edge_min_mm", 0.0))
     custom_fps = data.get("footprints", {})
-    part_fp = {r["Designator"]: r["Footprint"] for r in bom_rows_from_toml(bom_p)}
+    part_fp = {r["Designator"]: r["Footprint"] for r in bom_rows(bom_p)}
     errs: list[str] = []
 
     def fp_span_mm(lib_fp: str) -> tuple[float, float] | None:
@@ -642,14 +640,13 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
         load_solver_cfg,
         solve_cassowary_lp,
     )
-    from ssot_toml import board_geometry, bom_rows_from_toml, schema_views
+    from ssot import board_geometry, bom_rows, schema_views
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     fp = schema_views(data)
     g = board_geometry(data)
-    aisle = float(fp["rules"]["*"]["min_mm"])
     custom_fps = data.get("footprints", {})
-    rows = bom_rows_from_toml(bom_p)
+    rows = bom_rows(bom_p)
     refs = [r["Designator"] for r in rows if r["Designator"]]
     valid = set(refs)
     anchors = extract_rigid_anchors(bom_p, valid)
@@ -752,15 +749,11 @@ def check_lp_constraint_feasibility(bom_p: Path) -> list[str]:
 
 def check_rule_classification(bom_p: Path) -> list[str]:
     """Fails when a [rules] entry targets unknown refs or never reaches the placer's rule view."""
-    from ssot_toml import schema_views
+    from ssot import schema_views
 
-    data = load_toml(bom_p)
+    data = load_design(bom_p)
     views = schema_views(data)
-    known = (
-        {r["Designator"] for r in bom_rows_from_toml(bom_p)}
-        | set(views["macros"])
-        | {"*"}
-    )
+    known = {r["Designator"] for r in bom_rows(bom_p)} | set(views["macros"]) | {"*"}
     placement = {
         "at",
         "edge",
@@ -797,11 +790,11 @@ def check_rule_classification(bom_p: Path) -> list[str]:
 
 
 def run_design_audit(boms: list[Path], out_md: Path | None = None) -> list[str]:
-    from ssot_toml import project_meta
+    from ssot import project_meta
 
     all_errs: list[str] = []
     for tp in boms:
-        data = load_toml(tp)
+        data = load_design(tp)
         if str(data.get("schema_version", "")) != "2.0":
             all_errs.append(
                 f"[LEGACY_SCHEMA_VER] {tp.name}: schema_version must be '2.0'"
@@ -811,7 +804,7 @@ def run_design_audit(boms: list[Path], out_md: Path | None = None) -> list[str]:
                 isinstance(data.get("board"), dict) and k in data["board"]
             ):
                 all_errs.append(
-                    f"[LEGACY_SCHEMA_KEY] {tp.name}: legacy key {k!r} present in TOML"
+                    f"[LEGACY_SCHEMA_KEY] {tp.name}: legacy key {k!r} present in design data"
                 )
     for bom_p in boms:
         parts = bom_p.stem.split("_", 2)
@@ -820,7 +813,7 @@ def run_design_audit(boms: list[Path], out_md: Path | None = None) -> list[str]:
         all_errs.extend(check_footprint_libraries(bom_p))
         all_errs.extend(
             check_kicad10_legacy_schemas(
-                gen_dir, project_meta(load_toml(bom_p))["name"]
+                gen_dir, project_meta(load_design(bom_p))["name"]
             )
         )
         all_errs.extend(check_spice_prefixes(bom_p))
@@ -831,8 +824,8 @@ def run_design_audit(boms: list[Path], out_md: Path | None = None) -> list[str]:
         all_errs.extend(check_floorplan_ssot(bom_p))
         all_errs.extend(check_rule_classification(bom_p))
         all_errs.extend(check_part_pinouts(bom_p))
-        all_errs.extend(check_toml_schema_coverage(bom_p))
-        all_errs.extend(check_toml_rule_schemas(bom_p))
+        all_errs.extend(check_design_schema_coverage(bom_p))
+        all_errs.extend(check_design_rule_schemas(bom_p))
         if "check_placement_sanity" in globals():
             all_errs.extend(check_placement_sanity(bom_p))
         all_errs.extend(check_edge_overhang_and_self_guards(bom_p))
