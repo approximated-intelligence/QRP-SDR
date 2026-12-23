@@ -11,9 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ssot
 
 RESOLVED_RE = re.compile(
-    r"^RESOLVED\s+\[[^\]]+\]:\s+([A-Za-z0-9_]+)\s+->\s+(C\d+)\s+\(([^)]+)\)"
+    "^RESOLVED\\s+\\[[^\\]]+\\]:\\s+([A-Za-z0-9_]+)\\s+->\\s+(C\\d+)\\s+\\(([^)]+)\\)"
 )
-DESIGNS = (Path("src/trx_v4_ja2gqp_pure.py"), Path("src/trx_v4_unified_cell.py"))
 PARTS_DIR = Path("src/library/parts")
 
 
@@ -39,7 +38,7 @@ class LcscPatcher(ast.NodeTransformer):
                 if not (
                     isinstance(dec, ast.Call)
                     and isinstance(dec.func, ast.Name)
-                    and dec.func.id == "annotate"
+                    and (dec.func.id == "annotate")
                 )
             ]
         return node
@@ -47,7 +46,7 @@ class LcscPatcher(ast.NodeTransformer):
 
 def _build_des_map() -> dict[str, str]:
     des_map: dict[str, str] = {}
-    for dp in DESIGNS:
+    for dp in ssot.discover_designs():
         if dp.is_file():
             for des, info in ssot.load_design(dp).get("parts", {}).items():
                 cls_name = info.get("part") or info.get("class") or info.get("type")
@@ -63,7 +62,6 @@ def main() -> None:
         m = RESOLVED_RE.match(line.strip())
         if m and m.group(1) in des_map:
             cls_updates[des_map[m.group(1)]] = m.group(2)
-
     for py_file in sorted(PARTS_DIR.glob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         targets = {

@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ssot
 
 DB_PATH = Path("third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3")
-DESIGNS = (Path("src/trx_v4_ja2gqp_pure.py"), Path("src/trx_v4_unified_cell.py"))
 
 
 def _collect_usage(
@@ -55,7 +54,7 @@ def main() -> None:
     if not DB_PATH.is_file():
         print(f"FAILED (missing DB): {DB_PATH}", flush=True)
         sys.exit(1)
-    counts, names = _collect_usage(DESIGNS)
+    counts, names = _collect_usage(tuple(ssot.discover_designs()))
     conn = sqlite3.connect(DB_PATH)
     issues = 0
     for lcsc, per_board in sorted(counts.items()):
