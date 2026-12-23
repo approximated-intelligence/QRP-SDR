@@ -605,3 +605,159 @@ class IND_2U2_4012(
     lcsc="C167776",
 ):
     pass
+
+
+@description("4.7pF C0G ±0.1pF")
+class CAP_4P7_0805_C0G(
+    TwoPin,
+    value="4.7pF C0G ±0.1pF",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C519993",
+):
+    pass
+
+
+@description("36pF C0G ±1%")
+class CAP_36P_0603_C0G(
+    TwoPin,
+    value="36pF C0G ±1%",
+    footprint="Capacitor_SMD:C_0603_1608Metric",
+    lcsc="C519492",
+):
+    pass
+
+
+@description("47pF C0G 100V ±2%")
+class CAP_47P_0805_C0G(
+    TwoPin,
+    value="47pF C0G 100V ±2%",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C527195",
+):
+    pass
+
+
+@description("180pF C0G 100V")
+class CAP_180P_0805_C0G(
+    TwoPin,
+    value="180pF C0G 100V",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C527205",
+):
+    pass
+
+
+@description("220pF C0G ±1%")
+class CAP_220P_0805_C0G(
+    TwoPin,
+    value="220pF C0G ±1%",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C541563",
+):
+    pass
+
+
+@description("300pF C0G ±1%")
+class CAP_300P_0805_C0G(
+    TwoPin,
+    value="300pF C0G ±1%",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C541567",
+):
+    pass
+
+
+@description("510pF C0G")
+class CAP_510P_0805_C0G(
+    TwoPin,
+    value="510pF C0G",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C309486",
+):
+    pass
+
+
+@description("820pF C0G ±2%")
+class CAP_820P_0805_C0G(
+    TwoPin,
+    value="820pF C0G ±2%",
+    footprint="Capacitor_SMD:C_0805_2012Metric",
+    lcsc="C309484",
+):
+    pass
+
+
+@description("100nH")
+class IND_100N_1812(
+    TwoPin,
+    value="100nH",
+    footprint="Inductor_SMD:L_1812_4532Metric",
+    lcsc="C52259866",
+    pass_power=True,
+):
+    pass
+
+
+@description("120nH ±2%")
+class IND_120N_1812(
+    TwoPin,
+    value="120nH ±2%",
+    footprint="Inductor_SMD:L_1812_4532Metric",
+    lcsc="C20417022",
+    pass_power=True,
+):
+    pass
+
+
+@description("330nH")
+class IND_330N_1812(
+    TwoPin,
+    value="330nH",
+    footprint="Inductor_SMD:L_1812_4532Metric",
+    lcsc="C52259872",
+    pass_power=True,
+):
+    pass
+
+
+@description("390nH")
+class IND_390N_1812(
+    TwoPin,
+    value="390nH",
+    footprint="Inductor_SMD:L_1812_4532Metric",
+    lcsc="C52259873",
+    pass_power=True,
+):
+    pass
+
+
+@description("2k 1%")
+class RES_2K_0402(
+    TwoPin, value="2k 1%", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C4109"
+):
+    pass
+
+
+@description("2.7k 1%")
+class RES_2K7_0402(
+    TwoPin, value="2.7k 1%", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C25885"
+):
+    pass
+
+
+@description("47k")
+class RES_47K_0402(
+    TwoPin, value="47k", footprint="Resistor_SMD:R_0402_1005Metric", lcsc="C25792"
+):
+    pass
+
+
+@description("5.5-30pF trimmer")
+class CAP_TRIM_5_30P_JZ300(
+    TwoPin,
+    value="5.5-30pF trimmer",
+    footprint="Capacitor_SMD:C_Trimmer_Voltronics_JZ",
+    lcsc="C3273397",
+    spice_value="18p",
+):
+    pass

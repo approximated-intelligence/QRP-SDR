@@ -1,12 +1,25 @@
 from netlist_lang import Chain, Junction, Port, description
-from parts import D_BAT54, Q_IRLML6344, RES_100R_0402, global_
+from parts import (
+    CAP_1N_0402_C0G,
+    Q_IRLML6344,
+    Q_MMBT3906,
+    RES_4K7_0402,
+    RES_10K_0402,
+    RES_47K_0402,
+    global_,
+)
 
-__doc__ = "Back-to-back MOSFET pair with asymmetric RC-diode gate drive."
+__doc__ = "MOSFET pair, gate floating with the RF. On: PNP pulls it to RAIL. Off: R3 ties it to the source."
 A = Port("one side of the bidirectional switch")
 B = Port("other side of the bidirectional switch")
-DRIVE = Port("gate drive of the back-to-back FETs")
-gate = Junction("common gate of the back-to-back FETs")
-R1 = RES_100R_0402("DRIVE - R1 100R 1% - gate")
+DRIVE_N = Port("switch control, active low: low = switch on")
+gate = Junction("common gate of the back-to-back FETs, follows the RF")
+drv = Junction("PNP collector, kept free of RF by C1: RAIL when on, floating when off")
+base = Junction("PNP base")
+R1 = RES_10K_0402("DRIVE_N - R1 10k - base")
+R2 = RES_4K7_0402("drv - R2 4.7k - gate - R3 47k - Q1.S")
+R3 = RES_47K_0402("drv - R2 4.7k - gate - R3 47k - Q1.S")
+C1 = CAP_1N_0402_C0G("drv - C1 1nF C0G - GND")
 
 
 @description("IRLML6344")
@@ -22,11 +35,15 @@ class Q2(Q_IRLML6344):
     D = B
 
 
-@description("BAT54C dual Schottky, common cathode")
-class D1(D_BAT54):
-    A1 = gate
-    K = DRIVE
-    A2 = global_.NC
+@description("MMBT3906 PNP")
+class Q3(Q_MMBT3906):
+    B = base
+    E = global_.RAIL
+    C = drv
 
 
-drive_to_gate = Chain("DRIVE - R1 100R 1% - gate", DRIVE - R1 - gate)
+drive_to_base = Chain("DRIVE_N - R1 10k - base", DRIVE_N - R1 - base)
+drv_to_source = Chain(
+    "drv - R2 4.7k - gate - R3 47k - Q1.S", drv - R2 - gate - R3 - Q1.S
+)
+drv_to_gnd = Chain("drv - C1 1nF C0G - GND", drv - C1 - global_.GND)

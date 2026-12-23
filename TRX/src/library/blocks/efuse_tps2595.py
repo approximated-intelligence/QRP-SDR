@@ -5,7 +5,7 @@ from parts import (
     CAP_100N_0402,
     IC_TPS259541DSGR,
     RES_1M_0402,
-    RES_9K53_0402,
+    RES_2K_0402,
     RES_383K_0402,
     TP_PAD_D1_5,
     global_,
@@ -15,7 +15,7 @@ __doc__ = "TPS259541 eFuse, 13.7 V clamp (DSG: 1 dVdt, 2 EN/UVLO, 3-4 IN, 5 OUT,
 VIN = Port("VBUS after the ferrite, eFuse input")
 uvlo = Junction("EN/UVLO divider tap: R2 from VIN, R3 to GND")
 C1 = CAP_10N_0402("U1.dVdt - C1 10nF - GND")
-R1 = RES_9K53_0402("U1.ILIM - R1 9.53k 1% - GND")
+R1 = RES_2K_0402("U1.ILIM - R1 2k 1% - GND")
 R2 = RES_1M_0402("uvlo - R2 1M - VIN")
 R3 = RES_383K_0402("uvlo - R3 383k 1% - GND")
 C2 = CAP_100N_0402("100nF decoupling at U1 OUT")
@@ -38,7 +38,7 @@ u1_dvdt_to_gnd = Chain(
     U1.dVdt.pinout("dVdt", Role.STRAP_GND, global_.GND) - C1 - global_.GND,
 )
 u1_ilim_to_gnd = Chain(
-    "U1.ILIM - R1 9.53k 1% - GND",
+    "U1.ILIM - R1 2k 1% - GND",
     U1.ILIM.pinout("ILIM", Role.STRAP_GND, global_.GND) - R1 - global_.GND,
 )
 uvlo_to_vin = Chain("uvlo - R2 1M - VIN", uvlo - R2 - VIN)

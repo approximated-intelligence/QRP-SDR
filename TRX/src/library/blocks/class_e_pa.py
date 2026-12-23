@@ -49,5 +49,6 @@ place_sw_q1 = Rule(
         match.L1: 10.0,
         match.L2: 10.0,
         match.C4: 10.0,
+        match.C5: 10.0,
     },
 )

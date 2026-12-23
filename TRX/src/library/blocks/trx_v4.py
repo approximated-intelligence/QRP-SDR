@@ -375,6 +375,7 @@ band_40m_hand_solder_silk = Rule(
         tx.pa.match.L1,
         tx.pa.match.L2,
         tx.pa.match.C4,
+        tx.pa.match.C5,
         tx.lpf.C1,
         tx.lpf.C2,
         tx.lpf.L1,
