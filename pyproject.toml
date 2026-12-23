@@ -41,12 +41,12 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["TRX/tests"]
-pythonpath = ["TRX/tools", "TRX/src/library", "TRX/src"]
+testpaths = ["tests"]
+pythonpath = ["tools", "src/library", "src"]
 markers = ["slow: runs the full board flow; pre-commit runs these on push"]
 
 [tool.ty.environment]
-extra-paths = ["./TRX/tools", "./TRX/src/library", "./TRX/src"]
+extra-paths = ["tools", "src/library", "src"]
 
 [tool.ty.analysis]
 allowed-unresolved-imports = ["pcbnew"]
