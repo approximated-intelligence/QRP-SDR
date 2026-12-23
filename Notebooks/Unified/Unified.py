@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# coding: utf-8
 
 # In[1]:
 
@@ -9,10 +8,7 @@ import time
 import warnings
 from collections.abc import Mapping
 
-
 # In[2]:
-
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -28,7 +24,6 @@ from scipy.optimize import (
 )
 from scipy.signal import firwin, freqz
 from scipy.special import erfinv
-
 
 # In[3]:
 
@@ -4266,4 +4261,3 @@ def run_unified_transceiver(pa_tag: str = "T2") -> None:
 
 if __name__ == "__main__":
     run_unified_transceiver()
-
