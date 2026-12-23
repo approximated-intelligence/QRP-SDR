@@ -7,6 +7,7 @@
 import itertools
 import time
 import warnings
+from collections.abc import Mapping
 
 
 # In[2]:
@@ -113,6 +114,7 @@ T_J_DESIGN = 100.0
 TRIM_LPF_C1_MID = 1.8e-11
 C_BOARD_STRAY = 2.5e-12
 T2_ROPT_LOCKED = 8.0
+PA_VDD_REGIMES = (4.85, 8.4)
 R_TR_PAIR = 0.1
 
 
@@ -140,8 +142,8 @@ def fmt_eng(v: float, unit: str = "") -> str:
 # In[7]:
 
 
-def db(x: np.ndarray | float) -> np.ndarray | float:
-    return 20.0 * np.log10(np.maximum(np.abs(x), 1e-15))
+def db(x: np.ndarray | float) -> np.ndarray:
+    return np.asarray(20.0 * np.log10(np.maximum(np.abs(x), 1e-15)))
 
 
 # In[8]:
@@ -621,7 +623,7 @@ def run_pa_point(
     t_per = 1.0 / f0
     w0 = 2.0 * np.pi * f0
     tank_esr = w0 * l1_val / 60.0 + w0 * l2_val / 45.0 + R_TR_PAIR
-    idc_est = PA_SPEC["POUT_TARGET"] / vdd
+    idc_est = PA_SPEC["POUT_TARGET"] * vdd / PA_SPEC["VDD"] ** 2
     dev = make_device_model(
         kind, c_ext + (C_BOARD_STRAY if kind == "nonlin" else 0.0), r_on
     )
@@ -662,7 +664,6 @@ def run_pa_point(
 def extract_pa_harmonics_dbc(pa_res: dict, n_harmonics: int = 5) -> tuple[float, ...]:
     """Extracts 2f0..Nf0 harmonic power in dBc relative to fundamental f0 via FFT of load current."""
     i_l = pa_res["h"]["i_L"]
-    n_pts = len(i_l)
     sig = i_l[:-1] if np.isclose(i_l[0], i_l[-1], atol=1e-09) else i_l
     spec = np.abs(np.fft.rfft(sig)) / len(sig)
     p_fund = spec[1] ** 2
@@ -694,6 +695,57 @@ def build_pa_cap_candidates(
 # In[26]:
 
 
+def eval_pa_regimes(
+    parts20: tuple[float, ...],
+    parts40: tuple[float, ...],
+    ropt_v: float,
+    r_on: float,
+    vdd: float,
+    f20: float,
+    f40: float,
+) -> dict[str, np.ndarray]:
+    """PA parts (Cext, L1, L2, C2) per band at every PA_VDD_REGIMES voltage; order 20m, 40m per regime."""
+    rows = []
+    for v in PA_VDD_REGIMES:
+        for (c_fix, l1, l2, c2), f0 in ((parts20, f20), (parts40, f40)):
+            c_ext = c_fix + TRIM_PA_CEXT_MID + C_BOARD_STRAY
+            esr = 2.0 * np.pi * f0 * (l1 / 60.0 + l2 / 45.0) + R_TR_PAIR
+            k = vdd / v
+            try:
+                dev = make_device_model("nonlin", c_ext, r_on)
+                h, idc = solve_dc_current(
+                    dev,
+                    l1 + l2,
+                    c2,
+                    ropt_v,
+                    v,
+                    f0,
+                    1.2 / (vdd * k),
+                    tank_esr=esr,
+                    warmup=15,
+                    samples=80,
+                )
+                dvdt = (idc - h["i_turnon"]) / (
+                    c_ext + float(dev["coss_f"](h["v_turnon"]))
+                )
+                p = float(np.trapezoid(ropt_v * h["i_L"] ** 2, h["t"])) * f0
+                e_loss = r_on * float(np.trapezoid(h["i_sw"] ** 2, h["t"])) + float(
+                    dev_e_total(dev, h["v_turnon"])
+                )
+                rows.append(
+                    [
+                        h["v_turnon"] * k,
+                        dvdt * k * 1e-08,
+                        p * k**2,
+                        e_loss * f0,
+                        float(np.max(h["i_sw"])),
+                    ]
+                )
+            except ValueError, RuntimeError, ArithmeticError:
+                rows.append([10.0, 10.0, 0.0, 1000000000.0, 1000000000.0])
+    return dict(zip(("von", "dvdt", "p", "pd", "ipk"), np.array(rows).T))
+
+
 def optimize_class_e_joint_discrete(
     mode: str,
     ana: dict,
@@ -714,8 +766,7 @@ def optimize_class_e_joint_discrete(
       - opt_dof : 'A' (+2 DoF: +Cext_add, +C2_add; 2x L1, 2x L2)
                   'B' (+4 DoF: +Cext_add, +L1_add, +L2_add, +C2_add)
     """
-    idc_est = 1.2 / vdd
-    cache: dict[tuple[float, ...], dict] = {}
+    regime_cache: dict[tuple[float, ...], dict[str, np.ndarray]] = {}
     tag_full = f"{mode}_{opt_dof}"
 
     def unpack_x(
@@ -747,92 +798,20 @@ def optimize_class_e_joint_discrete(
             ropt_v,
         )
 
-    def eval_both(x: np.ndarray, warmup: int = 15, samples: int = 80) -> dict:
-        key = tuple(np.round(x, 5)) + (warmup, samples)
-        if key in cache:
-            return cache[key]
-        c_fix20, l1_20, l2_20, c2_20, c_add40, c2_add40, l1_add40, l2_add40, ropt_v = (
-            unpack_x(x)
-        )
-        c_ext_20 = c_fix20 + TRIM_PA_CEXT_MID + C_BOARD_STRAY
-        c_ext_40 = c_fix20 + c_add40 + TRIM_PA_CEXT_MID + C_BOARD_STRAY
-        l1_40 = l1_20 + l1_add40
-        l2_40 = l2_20 + l2_add40
-        c2_40 = c2_20 + c2_add40
-        esr_20 = 2.0 * np.pi * f20 * (l1_20 / 60.0 + l2_20 / 45.0) + R_TR_PAIR
-        esr_40 = 2.0 * np.pi * f40 * (l1_40 / 60.0 + l2_40 / 45.0) + R_TR_PAIR
-        try:
-            dev20 = make_device_model("nonlin", c_ext_20, r_on)
-            h20, idc20 = solve_dc_current(
-                dev20,
-                l1_20 + l2_20,
-                c2_20,
-                ropt_v,
+    def eval_regimes(x: np.ndarray) -> dict[str, np.ndarray]:
+        key = tuple(np.round(x, 5))
+        if key not in regime_cache:
+            c20, l1, l2, c2, c_add, c2_add, l1_add, l2_add, r = unpack_x(x)
+            regime_cache[key] = eval_pa_regimes(
+                (c20, l1, l2, c2),
+                (c20 + c_add, l1 + l1_add, l2 + l2_add, c2 + c2_add),
+                r,
+                r_on,
                 vdd,
                 f20,
-                idc_est,
-                tank_esr=esr_20,
-                warmup=warmup,
-                samples=samples,
-            )
-            p20 = float(np.trapezoid(ropt_v * h20["i_L"] ** 2, h20["t"]) * f20)
-            eta20 = float(p20 / (vdd * idc20 + pgate_20))
-            dvdt20 = float(
-                (idc20 - h20["i_turnon"])
-                / (c_ext_20 + float(dev20["coss_f"](h20["v_turnon"])))
-            )
-            dev40 = make_device_model("nonlin", c_ext_40, r_on)
-            h40, idc40 = solve_dc_current(
-                dev40,
-                l1_40 + l2_40,
-                c2_40,
-                ropt_v,
-                vdd,
                 f40,
-                idc_est,
-                tank_esr=esr_40,
-                warmup=warmup,
-                samples=samples,
             )
-            p40 = float(np.trapezoid(ropt_v * h40["i_L"] ** 2, h40["t"]) * f40)
-            eta40 = float(p40 / (vdd * idc40 + pgate_40))
-            dvdt40 = float(
-                (idc40 - h40["i_turnon"])
-                / (c_ext_40 + float(dev40["coss_f"](h40["v_turnon"])))
-            )
-            out = {
-                "von20": float(h20["v_turnon"]),
-                "dvdt20": dvdt20,
-                "p20": p20,
-                "eta20": eta20,
-                "von40": float(h40["v_turnon"]),
-                "dvdt40": dvdt40,
-                "p40": p40,
-                "eta40": eta40,
-                "pd20": r_on * float(np.trapezoid(h20["i_sw"] ** 2, h20["t"])) * f20
-                + float(dev_e_total(dev20, h20["v_turnon"])) * f20,
-                "pd40": r_on * float(np.trapezoid(h40["i_sw"] ** 2, h40["t"])) * f40
-                + float(dev_e_total(dev40, h40["v_turnon"])) * f40,
-                "ipk20": float(np.max(h20["i_sw"])),
-                "ipk40": float(np.max(h40["i_sw"])),
-            }
-        except Exception:
-            out = {
-                "von20": 10.0,
-                "dvdt20": 1000000000.0,
-                "p20": 0.0,
-                "eta20": 0.0,
-                "von40": 10.0,
-                "dvdt40": 1000000000.0,
-                "p40": 0.0,
-                "eta40": 0.0,
-                "pd20": 1000000000.0,
-                "pd40": 1000000000.0,
-                "ipk20": 1000000000.0,
-                "ipk40": 1000000000.0,
-            }
-        cache[key] = out
-        return out
+        return regime_cache[key]
 
     cext_init = max(
         68.0,
@@ -858,45 +837,33 @@ def optimize_class_e_joint_discrete(
         x0_list += [6.8]
         bnds += [(6.5, 16.0)]
     x0 = np.array(x0_list)
-    cons = [
-        {"type": "ineq", "fun": f}
-        for f in (
-            lambda x: V_ON_MAX - eval_both(x)["von20"],
-            lambda x: eval_both(x)["von20"] - V_ON_MIN,
-            lambda x: V_ON_MAX - eval_both(x)["von40"],
-            lambda x: eval_both(x)["von40"] - V_ON_MIN,
-            lambda x: -eval_both(x)["dvdt20"] * 1e-08,
-            lambda x: -eval_both(x)["dvdt40"] * 1e-08,
+
+    def margins(x: np.ndarray) -> np.ndarray:
+        r = eval_regimes(x)
+        floor = [r["p"] - 1.15] if mode == "T1" else []
+        return np.concatenate(
+            [
+                V_ON_MAX - r["von"],
+                r["von"] - V_ON_MIN,
+                -r["dvdt"],
+                P_DISS_MAX - r["pd"],
+                PA_SPEC["ID_MAX"] - r["ipk"],
+                *floor,
+            ]
         )
-    ]
-    if mode == "T1":
-        cons += [
-            {"type": "ineq", "fun": lambda x: eval_both(x)["p20"] - 1.15},
-            {"type": "ineq", "fun": lambda x: eval_both(x)["p40"] - 1.15},
-        ]
-    cons += [
-        {"type": "ineq", "fun": lambda x, k=k: P_DISS_MAX - eval_both(x)[f"pd{k}"]}
-        for k in ("20", "40")
-    ] + [
-        {
-            "type": "ineq",
-            "fun": lambda x, k=k: PA_SPEC["ID_MAX"] - eval_both(x)[f"ipk{k}"],
-        }
-        for k in ("20", "40")
-    ]
+
     t0 = time.time()
 
     def nlp_obj(x: np.ndarray) -> float:
-        r = eval_both(x)
-        zds_pen = 0.05 * ((r["dvdt20"] * 1e-08) ** 2 + (r["dvdt40"] * 1e-08) ** 2)
-        return -min(r["p20"], r["p40"]) / pout_target + zds_pen
+        r = eval_regimes(x)
+        return float(-np.min(r["p"]) / pout_target + 0.1 * np.mean(r["dvdt"] ** 2))
 
     sol_nlp = minimize(
         nlp_obj,
         x0,
         method="SLSQP",
         bounds=bnds,
-        constraints=cons,
+        constraints={"type": "ineq", "fun": margins},
         options={"maxiter": 80, "ftol": 0.0001, "eps": 0.002},
     )
     if not sol_nlp.success:
@@ -911,22 +878,18 @@ def optimize_class_e_joint_discrete(
     ropt_v = float(x_star_raw.item(n_disc)) if mode == "T1" else T2_ROPT_LOCKED
     xd_star = np.array([float(x_star_raw.item(i)) for i in range(n_disc)])
     u_star = np.log(xd_star)
-    base = eval_both(x_star_raw)
+    base = eval_regimes(x_star_raw)
     eps = 0.01
-    j_von20, j_von40 = (np.zeros(n_disc), np.zeros(n_disc))
-    j_dv20, j_dv40 = (np.zeros(n_disc), np.zeros(n_disc))
+    n_pt = len(base["von"])
+    j_von, j_dv = np.zeros((2, n_pt, n_disc))
     for i in range(n_disc):
-        du = np.zeros(n_disc)
-        du[i] = eps
-        xpd, xnd = (np.exp(u_star + du), np.exp(u_star - du))
-        xp = np.append(xpd, ropt_v) if mode == "T1" else xpd
-        xn = np.append(xnd, ropt_v) if mode == "T1" else xnd
-        rp = eval_both(xp)
-        rn = eval_both(xn)
-        j_von20[i] = (rp["von20"] - rn["von20"]) / (2.0 * eps)
-        j_von40[i] = (rp["von40"] - rn["von40"]) / (2.0 * eps)
-        j_dv20[i] = (rp["dvdt20"] - rn["dvdt20"]) * 1e-08 / (2.0 * eps)
-        j_dv40[i] = (rp["dvdt40"] - rn["dvdt40"]) * 1e-08 / (2.0 * eps)
+        du = eps * np.eye(n_disc)[i]
+        rp, rn = (
+            eval_regimes(np.append(np.exp(u_star + s * du), x_star_raw[n_disc:]))
+            for s in (1.0, -1.0)
+        )
+        j_von[:, i] = (rp["von"] - rn["von"]) / (2.0 * eps)
+        j_dv[:, i] = (rp["dvdt"] - rn["dvdt"]) / (2.0 * eps)
 
     def ind_cands(center_nh: float, win: float = 0.45) -> list[tuple[float, str]]:
         return [
@@ -966,8 +929,7 @@ def optimize_class_e_joint_discrete(
     for p in pools:
         offsets.append(cur)
         cur += len(p)
-    idx_sv20, idx_sv40, idx_sdv20, idx_sdv40 = (cur, cur + 1, cur + 2, cur + 3)
-    n_vars = cur + 4
+    idx_sv, idx_sdv, n_vars = (cur, cur + n_pt, cur + 2 * n_pt)
     c_obj = np.zeros(n_vars)
     for i, p in enumerate(pools):
         vals_i = np.array([val for val, _ in p], dtype=float)
@@ -975,10 +937,8 @@ def optimize_class_e_joint_discrete(
         c_obj[offsets[i] : offsets[i] + len(p)] = (
             np.abs(np.log(vals_i / xd_star.item(i))) + par_pen
         )
-    c_obj[idx_sv20] = 30.0
-    c_obj[idx_sv40] = 30.0
-    c_obj[idx_sdv20] = 8.0
-    c_obj[idx_sdv40] = 8.0
+    c_obj[idx_sv:idx_sdv] = 30.0
+    c_obj[idx_sdv:] = 8.0
     rows, lb, ub = ([], [], [])
     for i, p in enumerate(pools):
         r = np.zeros(n_vars)
@@ -997,10 +957,10 @@ def optimize_class_e_joint_discrete(
                     lb.append(-np.inf)
                     ub.append(1.0)
     zvs_zds_terms = [
-        (j_von20, base["von20"], idx_sv20, V_ON_MIN, V_ON_MAX),
-        (j_von40, base["von40"], idx_sv40, V_ON_MIN, V_ON_MAX),
-        (j_dv20, base["dvdt20"] * 1e-08, idx_sdv20, -np.inf, 0.0),
-        (j_dv40, base["dvdt40"] * 1e-08, idx_sdv40, -np.inf, 0.0),
+        (j_von[m], base["von"][m], idx_sv + m, V_ON_MIN, V_ON_MAX) for m in range(n_pt)
+    ]
+    zvs_zds_terms += [
+        (j_dv[m], base["dvdt"][m], idx_sdv + m, -np.inf, 0.0) for m in range(n_pt)
     ]
     for j_vec, ref_val, idx_s, lo, hi in zvs_zds_terms:
         r_pos, r_neg = (np.zeros(n_vars), np.zeros(n_vars))
@@ -1019,9 +979,8 @@ def optimize_class_e_joint_discrete(
         lb.append(-np.inf)
         ub.append(ref_val - lo)
     integrality = np.ones(n_vars)
-    integrality[idx_sv20:] = 0
-    ub_vars = np.ones(n_vars)
-    ub_vars[idx_sv20:] = np.inf
+    integrality[idx_sv:] = 0
+    ub_vars = np.append(np.ones(idx_sv), np.full(2 * n_pt, np.inf))
     sol_mip = milp(
         c=c_obj,
         integrality=integrality,
@@ -1034,97 +993,84 @@ def optimize_class_e_joint_discrete(
         )
     if sol_mip.success:
         print(
-            f"  [{tag_full} MILP] slacks outside the window: V_on20={sol_mip.x[idx_sv20]:.4f} V, V_on40={sol_mip.x[idx_sv40]:.4f} V, dVdt20={sol_mip.x[idx_sdv20]:.4f}, dVdt40={sol_mip.x[idx_sdv40]:.4f} (1e8 V/s)"
+            f"  [{tag_full} MILP] slacks outside the window: V_on={np.round(sol_mip.x[idx_sv:idx_sdv], 4)} V, dVdt={np.round(sol_mip.x[idx_sdv:], 4)} (1e8 V/s)"
         )
     assert sol_mip.success, f"PA MILP failed for {tag_full}: {sol_mip.message}"
     k_best = [
         int(np.argmax(sol_mip.x[offsets[i] : offsets[i] + len(pools[i])]))
         for i in range(n_disc)
     ]
-    lo = np.array(
-        [V_ON_MIN, V_ON_MIN, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf]
-    )
-    hi = np.array(
-        [
-            V_ON_MAX,
-            V_ON_MAX,
-            0.0,
-            0.0,
-            P_DISS_MAX,
-            P_DISS_MAX,
-            PA_SPEC["ID_MAX"],
-            PA_SPEC["ID_MAX"],
-        ]
-    )
-    scale = np.array(
-        [
-            0.1,
-            0.1,
-            1.0,
-            1.0,
-            P_DISS_MAX,
-            P_DISS_MAX,
-            PA_SPEC["ID_MAX"],
-            PA_SPEC["ID_MAX"],
-        ]
-    )
+    lo = np.repeat([V_ON_MIN, -np.inf, -np.inf, -np.inf], n_pt)
+    hi = np.repeat([V_ON_MAX, 0.0, P_DISS_MAX, PA_SPEC["ID_MAX"]], n_pt)
+    scale = np.repeat([0.1, 1.0, P_DISS_MAX, PA_SPEC["ID_MAX"]], n_pt)
     pick_cache: dict[tuple[int, ...], tuple[float, np.ndarray]] = {}
 
     def pick_score(k: list[int]) -> tuple[float, np.ndarray]:
         if tuple(k) not in pick_cache:
-            r = eval_both(
-                np.array(
-                    [pools[i][k[i]][0] for i in range(n_disc)]
-                    + ([ropt_v] if mode == "T1" else [])
-                ),
-                warmup=15,
-                samples=80,
+            r = eval_regimes(
+                np.append(
+                    [pools[i][k[i]][0] for i in range(n_disc)], x_star_raw[n_disc:]
+                )
             )
-            c = np.array(
-                [
-                    r["von20"],
-                    r["von40"],
-                    r["dvdt20"] * 1e-08,
-                    r["dvdt40"] * 1e-08,
-                    r["pd20"],
-                    r["pd40"],
-                    r["ipk20"],
-                    r["ipk40"],
-                ]
-            )
+            c = np.concatenate([r["von"], r["dvdt"], r["pd"], r["ipk"]])
             viol = float(np.sum(np.maximum(0.0, np.maximum(lo - c, c - hi)) / scale))
             pick_cache[tuple(k)] = (
-                1000.0 + viol if viol > 0 else -min(r["p20"], r["p40"]),
+                1000.0 + viol if viol > 0 else -float(np.min(r["p"])),
                 c,
             )
         return pick_cache[tuple(k)]
 
-    improved = True
-    while improved:
-        improved = False
-        trials = [
-            k_best[:i] + [k_best[i] + d] + k_best[i + 1 :]
-            for i in range(n_disc)
-            for d in (-1, 1)
-            if 0 <= k_best[i] + d < len(pools[i])
-        ]
-        if share_ind_reel:
-            trials = [t for t in trials if t[1] == t[2]] + [
-                t[:1] + [t[1] + d, t[2] + d] + t[3:]
-                for t in [k_best]
+    starts = []
+    for m in range(len(pools[2])):
+        ub_pin = ub_vars.copy()
+        ub_pin[offsets[2] : offsets[3]] = 0.0
+        ub_pin[offsets[2] + m] = 1.0
+        pin = milp(
+            c=c_obj,
+            integrality=integrality,
+            bounds=Bounds(np.zeros(n_vars), ub_pin),
+            constraints=LinearConstraint(np.array(rows), lb, ub),
+        )
+        if pin.success:
+            starts.append(
+                (
+                    pin.fun,
+                    [
+                        int(np.argmax(pin.x[offsets[i] : offsets[i] + len(pools[i])]))
+                        for i in range(n_disc)
+                    ],
+                )
+            )
+    picks_found = []
+    for _, k_best in sorted(starts)[:3]:
+        improved = True
+        while improved:
+            improved = False
+            trials = [
+                k_best[:i] + [k_best[i] + d] + k_best[i + 1 :]
+                for i in range(n_disc)
                 for d in (-1, 1)
-                if 0 <= t[1] + d < len(pools[1]) and 0 <= t[2] + d < len(pools[2])
+                if 0 <= k_best[i] + d < len(pools[i])
             ]
-        best = min(trials, key=lambda t: pick_score(t)[0])
-        if pick_score(best)[0] < pick_score(k_best)[0] - 1e-06:
-            k_best, improved = (best, True)
-    score, cons = pick_score(k_best)
+            if share_ind_reel:
+                trials = [t for t in trials if t[1] == t[2]] + [
+                    t[:1] + [t[1] + d, t[2] + d] + t[3:]
+                    for t in [k_best]
+                    for d in (-1, 1)
+                    if 0 <= t[1] + d < len(pools[1]) and 0 <= t[2] + d < len(pools[2])
+                ]
+            best = min(trials, key=lambda t: pick_score(t)[0])
+            if pick_score(best)[0] < pick_score(k_best)[0] - 1e-06:
+                k_best, improved = (best, True)
+        picks_found.append(k_best)
+    k_best = min(picks_found, key=lambda k: pick_score(k)[0])
+    score, vals = pick_score(k_best)
     if score >= 1000.0:
         print(
             f"  [OPTIMIZER FAILED] optimize_class_e_joint_discrete: no pick near the MILP solution meets the ODE constraints | violation={score - 1000.0:.3f}"
         )
     print(
-        f"  [{tag_full} ODE pick] ODE runs={len(pick_cache)} | P_min={-score:.3f} W | V_on={np.round(cons[:2], 3)} V | P_diss={np.round(cons[4:6], 3)} W | I_pk={np.round(cons[6:], 2)} A"
+        f"  [{tag_full} ODE pick] VPA={PA_VDD_REGIMES} V, 20m/40m each | ODE runs={len(pick_cache)} | at {vdd} V: P_min={-score:.3f} W, V_on={np.round(vals[:n_pt], 3)} V | P_diss={np.round(vals[2 * n_pt : 3 * n_pt], 3)} W | I_pk={np.round(vals[3 * n_pt :], 2)} A"
     )
     picks = [pools[i][k_best[i]] for i in range(n_disc)]
     c_v, c_lbl = (picks[0][0] * 1e-12, picks[0][1])
@@ -1201,7 +1147,7 @@ def plot_pa_waveforms(pa_res: dict, f0: float) -> None:
         ("T2_B_20m", "T2_B (+4DoF) [20m]", "C5-"),
         ("T2_B_40m", "T2_B (+4DoF) [40m]", "C5--"),
     ]
-    fig, ax = plt.subplots(5, 1, figsize=(11, 14), sharex=True)
+    _fig, ax = plt.subplots(5, 1, figsize=(11, 14), sharex=True)
     for key, lab, col in sel:
         h = pa_res[key]["h"]
         ph = 2.0 * h["t"] / h["t"][-1]
@@ -1266,7 +1212,7 @@ def plot_pa_power(pa_res: dict, f0: float) -> None:
         ("T2_B_20m", "T2_B (+4DoF) [20m]", "C5-"),
         ("T2_B_40m", "T2_B (+4DoF) [40m]", "C5--"),
     ]
-    fig, ax = plt.subplots(3, 1, figsize=(10, 9), sharex=True)
+    _fig, ax = plt.subplots(3, 1, figsize=(10, 9), sharex=True)
     for key, lab, col in sel:
         h = pa_res[key]["h"]
         ph = 2.0 * h["t"] / h["t"][-1]
@@ -1307,7 +1253,7 @@ def plot_pa_power(pa_res: dict, f0: float) -> None:
 
 def plot_pa_datasheet(pa_res: dict, f0: float) -> None:
     t_per = 1.0 / f0
-    fig, ax = plt.subplots(2, 3, figsize=(18, 10))
+    _fig, ax = plt.subplots(2, 3, figsize=(18, 10))
     vp = np.linspace(0.1, 100.0, 800)
     ax[0, 0].plot(DS_FIG5_VDS, DS_FIG5_COSS * 1000000000000.0, "ko", label="Datasheet")
     ax[0, 0].plot(
@@ -1768,7 +1714,9 @@ def solve_joint_lpf_mip(
         )
         f_rat = F20 / f_a
         seed_sc = np.empty(n_comp, dtype=float)
-        for i, (val, ind) in enumerate(zip(spec["seed_20m"], is_ind)):
+        for i, (val, ind) in enumerate(
+            zip(np.asarray(spec["seed_20m"], float), is_ind)
+        ):
             alpha = 1.0 - i / max(n_comp - 1, 1)
             z_local = max(zs_a, 1.0) ** alpha * zl ** (1.0 - alpha)
             z_rat_i = np.sqrt(z_local / 50.0)
@@ -1944,7 +1892,7 @@ def solve_joint_lpf_mip(
             s21_a, s11_a, s11_lo_a, s11_hi_a, m_a = eval_lpf_band(
                 topo, x_cand, f_a, zs_a, zl, harm_dbc, ql_a, fcc_limit
             )
-            _, _, _, _, m_a_id = eval_lpf_band(
+            _, _, _, _, _m_a_id = eval_lpf_band(
                 topo, x_cand, f_a, zs_a, zl, harm_dbc, ql_a, fcc_limit, ideal=True
             )
             sc = (
@@ -1964,7 +1912,7 @@ def solve_joint_lpf_mip(
                 s21_b, s11_b, s11_lo_b, s11_hi_b, m_b = eval_lpf_band(
                     topo, sc_b * x_cand, f_b, zs_b, zl, harm_dbc, ql_b, fcc_limit
                 )
-                _, _, _, _, m_b_id = eval_lpf_band(
+                _, _, _, _, _m_b_id = eval_lpf_band(
                     topo,
                     sc_b * x_cand,
                     f_b,
@@ -2172,7 +2120,7 @@ def solve_joint_lpf_mip(
                 ks = int(np.argmax(v[offsets[i] : offsets[i] + len(pool)]))
                 x_d.append(float(pool.item(ks)))
                 lbl_d.append(lbls[ks])
-            reels = len(set(x_d[i] for i in ind_indices))
+            reels = len({x_d[i] for i in ind_indices})
             sc_cur = exact_discrete_score(np.array(x_d))
             if sc_cur < best_score:
                 best_score = sc_cur
@@ -2234,8 +2182,7 @@ def solve_joint_lpf_mip(
             return None
         x40_disc, labels_40, _ = res40
         n_reels = len(
-            set(x20_disc[i] for i in ind_indices)
-            | set(x40_disc[i] for i in ind_indices)
+            {x20_disc[i] for i in ind_indices} | {x40_disc[i] for i in ind_indices}
         )
     return {
         "topo": topo,
@@ -2361,7 +2308,7 @@ def plot_joint_lpf_uq(
         freqs = np.linspace(0.7 * f0, 5.5 * f0, 1800)
         f_mhz = freqs / 1000000.0
         print_title(f"{band_title} — 3-Corner Parasitic Sweep ({tol_tag})")
-        fig, axes = plt.subplots(3, 2, figsize=(15, 13.5), sharex="col")
+        _fig, axes = plt.subplots(3, 2, figsize=(15, 13.5), sharex="col")
         for r_idx, p_key in enumerate(parasitic_keys):
             ax1, ax2 = axes[r_idx]
             p_lbl = LPF_PARASITICS[p_key]["label"]
@@ -2575,20 +2522,19 @@ def tayloe_tf(
 
 def arch_a_tf(
     f: np.ndarray | float,
-    c_ac: float,
-    r_in: float,
-    r_fb: float,
-    c_fb: float,
-    ra: float,
-    ca: float,
-    cb: float,
+    c_ac: np.ndarray | float,
+    r_in: np.ndarray | float,
+    r_fb: np.ndarray | float,
+    c_fb: np.ndarray | float,
+    ra: np.ndarray | float,
+    ca: np.ndarray | float,
+    cb: np.ndarray | float,
     r_src_audio: float,
-    gbw_hz: float = np.inf,
+    gbw_hz: np.ndarray | float = np.inf,
 ) -> np.ndarray:
     s = 2j * np.pi * np.asarray(f, float)
     r_tot = r_in + r_src_audio
     h_hp = s * r_tot * c_ac / (1.0 + s * r_tot * c_ac)
-    h_p1 = 1.0 / (1.0 + s * r_fb * c_fb)
     w0 = 1.0 / (ra * np.sqrt(ca * cb))
     q_val = np.sqrt(ca / cb) / 2.0
     h_sk = w0**2 / (s**2 + s * w0 / q_val + w0**2)
@@ -2737,7 +2683,7 @@ def _fc_from(h_db: np.ndarray) -> np.ndarray:
 
 
 def rx_metrics_vec(
-    x: dict[str, np.ndarray | list[float]],
+    x: Mapping[str, np.ndarray | list[float]],
     r_src_audio: float,
     c_tayloe: float = C_TAYLOE_20M,
     chunk: int = 1000,
@@ -3189,7 +3135,7 @@ def plot_rx_uq(
         else db(base * arch_a_tf(f, **ref_val, r_src_audio=r_src_audio))
     )
     fk = f / 1000.0
-    fig, axes = plt.subplots(2, 1, figsize=(13, 8.5))
+    _fig, axes = plt.subplots(2, 1, figsize=(13, 8.5))
     for ax, color in zip(axes, ("steelblue", "darkorange")):
         ax.fill_between(
             fk, p2_5, p97_5, alpha=0.14, color=color, label="95% tolerance interval"
@@ -3277,7 +3223,7 @@ def plot_ra_sweep(
     if not rows:
         return
     r = np.array(rows)
-    fig, ax1 = plt.subplots(figsize=(11, 5.5))
+    _fig, ax1 = plt.subplots(figsize=(11, 5.5))
     ax1.plot(
         r[:, 0] / 1000.0,
         r[:, 1] / 1000.0,
@@ -3329,7 +3275,7 @@ def plot_rx_analog_compare(
 ) -> None:
     f = np.linspace(1.0, fmax, 6000)
     f_ref = np.array([100.0])
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 9))
+    _fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 9))
     for ax in (ax1, ax2):
         for d in designs:
             h = arch_a_tf(f, **d["val"], r_src_audio=r_src_audio)
@@ -3617,8 +3563,8 @@ def print_consolidated_bom_summary(
     print("\n[STAGE 2: TX IMPEDANCE MATCH + HARMONIC LPF — ALL FEASIBLE DESIGNS]")
     feasible_lpf = []
     for full_key, item in lpf_combined_results.items():
-        s21_20, s11_20, _, _, m_20 = item["metrics_20"]
-        s21_40, s11_40, _, _, m_40 = item["metrics_40"]
+        _s21_20, s11_20, _, _, m_20 = item["metrics_20"]
+        _s21_40, s11_40, _, _, m_40 = item["metrics_40"]
         _, _, _, _, m_20_id = item.get("metrics_20_id", item["metrics_20"])
         _, _, _, _, m_40_id = item.get("metrics_40_id", item["metrics_40"])
         _, _, wcm_20 = item["mc_20"]
@@ -3698,7 +3644,7 @@ def inspect_lpf_shortlist(
     ):
         freqs = np.linspace(0.7 * f0, 5.5 * f0, 1800)
         f_mhz = freqs / 1000000.0
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 4.8))
+        _fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 4.8))
         for key, label, col in shortlist:
             item = lpf_combined_results.get(key)
             if item is None:
@@ -3835,6 +3781,27 @@ def inspect_lpf_shortlist(
 
 
 # In[73]:
+
+
+def run_pa_regimes(joint: dict, r_on: float) -> dict[tuple[float, str], dict]:
+    """One optimized PA design at every PA_VDD_REGIMES voltage on 20m and 40m."""
+    out = {}
+    for v in PA_VDD_REGIMES:
+        for band, f0 in (("20m", F20), ("40m", F40)):
+            d, pgate = (joint[band], PA_SPEC["QG"] * PA_SPEC["VG"] * f0)
+            out[v, band] = run_pa_point(
+                "nonlin",
+                r_on,
+                d["L1_used"],
+                d["L2_used"],
+                d["C2_used"],
+                d["Ropt_used"],
+                d["Cext_used"],
+                v,
+                f0,
+                pgate,
+            )
+    return out
 
 
 def run_unified_transceiver(pa_tag: str = "T2") -> None:
@@ -3974,18 +3941,38 @@ def run_unified_transceiver(pa_tag: str = "T2") -> None:
     print("\n### CLASS-E PA FULL DIAGNOSTICS TABLE\n")
     print(summary_df.round(3).to_string(index=False))
     print_pa_full_report(ana, pa_res, r_on_25, pgate_20, pgate_40)
+    pa_regimes = {k: run_pa_regimes(j, r_on_hot) for k, j in pa_joints.items()}
+    regime_df = pd.DataFrame(
+        [
+            {
+                "Tag": k,
+                "VPA (V)": v,
+                "Band": band,
+                "P_load (W)": r["P_load"],
+                "I_DC (A)": r["I"],
+                "η_sys (%)": r["eta_system"] * 100.0,
+                "V_on (V)": r["h"]["v_turnon"],
+                "V_pk (V)": r["h"]["v_peak"],
+                "i_sw_pk (A)": float(np.max(r["h"]["i_sw"])),
+                "P_FET (W)": r["P_Ron"] + r["E_turn"] * (F20 if band == "20m" else F40),
+            }
+            for k, reg in pa_regimes.items()
+            for (v, band), r in reg.items()
+        ]
+    )
+    print("\n### PA DESIGNS AT EVERY SUPPLY REGIME\n")
+    print(regime_df.round(3).to_string(index=False))
 
-    def is_pa_feasible(joint_res: dict) -> bool:
-        for b in ("20m", "40m"):
-            h = joint_res[b]["h"]
-            if (
-                not V_ON_MIN <= h["v_turnon"] <= V_ON_MAX
-                or float(np.max(h["i_sw"])) >= PA_SPEC["ID_MAX"]
-            ):
-                return False
-        return True
+    def is_pa_feasible(regimes: dict[tuple[float, str], dict]) -> bool:
+        return all(
+            (
+                V_ON_MIN <= r["h"]["v_turnon"] * vdd / v <= V_ON_MAX
+                and float(np.max(r["h"]["i_sw"])) < PA_SPEC["ID_MAX"]
+                for (v, _), r in regimes.items()
+            )
+        )
 
-    feas_map = {k: is_pa_feasible(v) for k, v in pa_joints.items()}
+    feas_map = {k: is_pa_feasible(v) for k, v in pa_regimes.items()}
     print(
         "\nPA Feasibility Check (2x2): "
         + " | ".join(
@@ -4006,7 +3993,15 @@ def run_unified_transceiver(pa_tag: str = "T2") -> None:
     ropt_pa = float(pa_res[f"{pa_tag}_20m"]["Ropt_used"])
     pa_harm_20 = extract_pa_harmonics_dbc(pa_res[f"{pa_tag}_20m"], n_harmonics=5)
     pa_harm_40 = extract_pa_harmonics_dbc(pa_res[f"{pa_tag}_40m"], n_harmonics=5)
-    pa_harm_wc = tuple((max(h20, h40) for h20, h40 in zip(pa_harm_20, pa_harm_40)))
+    pa_harm_wc = tuple(
+        np.max(
+            [
+                extract_pa_harmonics_dbc(r, n_harmonics=5)
+                for r in pa_regimes[pa_tag].values()
+            ],
+            axis=0,
+        ).tolist()
+    )
     assert np.all(np.isfinite(pa_harm_wc)), f"Non-finite PA harmonics: {pa_harm_wc}"
     print(
         f"\nCoupled Class-E ({pa_tag}_20m) Harmonics (2f0..5f0): {[round(h, 2) for h in pa_harm_20]} dBc"
@@ -4164,7 +4159,7 @@ def run_unified_transceiver(pa_tag: str = "T2") -> None:
             }
         )
     cls0_cog1 = {**CLS0, "c_fb": "C0G1", "ca": "C0G1", "cb": "C0G1"}
-    rx_designs = [
+    rx_designs: list[dict] = [
         {
             "name": "Original design",
             "val": VAL0,
