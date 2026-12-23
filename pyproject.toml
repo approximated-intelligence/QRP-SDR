@@ -50,8 +50,11 @@ extra-paths = ["./TRX/tools", "./TRX/src/library", "./TRX/src"]
 allowed-unresolved-imports = ["pcbnew"]
 
 [tool.ty.src]
-exclude = ["**/attic/**", "**/Attic/**", "TRX/trx_netlist_library/**", "**/unified_hotfix/**", "**/unified_p*/**"]
+exclude = ["**/third_party/**", "**/attic/**", "**/Attic/**", "*.ipynb"]
+
+[tool.uv]
+package = false
 
 [tool.ruff]
-extend-exclude = ["attic", "Attic"]
+extend-exclude = ["**/third_party/", "**/attic", "**/Attic", "*.ipynb"]
 force-exclude = true

@@ -15,13 +15,21 @@ trx = "trx:main"
 [tool.ty.environment]
 extra-paths = ["./typings", "./tools", "./src/library", "./src"]
 
+[tool.ty.src]
+exclude = ["**/third_party/**", "**/attic/**", "**/Attic/**"]
+
 [tool.uv]
 package = false
+
+[tool.ruff]
+extend-exclude = ["**/third_party/", "**/attic", "**/Attic"]
+force-exclude = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tools", "src/library", "src"]
 markers = ["slow: runs the full board flow; pre-commit runs these on push"]
+
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
