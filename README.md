@@ -13,8 +13,8 @@ The calculations are in [`Notebooks/`](Notebooks/), organized into five active a
 | TX power stage | [`Notebooks/GaNOpt/`](Notebooks/GaNOpt/) | [`GaNOpt.ipynb`](Notebooks/GaNOpt/GaNOpt.ipynb) | [`GaNOpt.md`](Notebooks/GaNOpt/GaNOpt.md) |
 | TX/RX harmonic filter | [`Notebooks/LPFOpt/`](Notebooks/LPFOpt/) | [`LPFOpt.ipynb`](Notebooks/LPFOpt/LPFOpt.ipynb) | [`LPFOpt.md`](Notebooks/LPFOpt/LPFOpt.md) |
 | RX baseband | [`Notebooks/AudioOpt/`](Notebooks/AudioOpt/) | [`AudioOpt.ipynb`](Notebooks/AudioOpt/AudioOpt.ipynb) | [`AudioOpt.md`](Notebooks/AudioOpt/AudioOpt.md) |
-| Joint 20 m → 40 m frontend & audio (class E PA at 8Ω) | [`Notebooks/JoinedOpt/`](Notebooks/JoinedOpt/) | [`JoinedOpt.ipynb`](Notebooks/JoinedOpt/JoinedOpt.ipynb) | [`JoinedOpt.md`](Notebooks/JoinedOpt/JoinedOpt.md) |
-| End-to-end coupled transceiver (`R_opt` → 50 Ω) | [`Notebooks/Unified/`](Notebooks/Unified/) | [`Unified.ipynb`](Notebooks/Unified/Unified.ipynb) | [`Unified.md`](Notebooks/Unified/Unified.md) |
+| Joint 20 m → 40 m frontend & audio (class E PA) | [`Notebooks/JoinedOpt/`](Notebooks/JoinedOpt/) | [`JoinedOpt.ipynb`](Notebooks/JoinedOpt/JoinedOpt.ipynb) | [`JoinedOpt.md`](Notebooks/JoinedOpt/JoinedOpt.md) |
+| End-to-end coupled transceiver (`R_opt` set to 8 Ω) | [`Notebooks/Unified/`](Notebooks/Unified/) | [`Unified.ipynb`](Notebooks/Unified/Unified.ipynb) | [`Unified.md`](Notebooks/Unified/Unified.md) |
 
 Deprecated prototypes live in [`Notebooks/Attic/`](Notebooks/Attic/) and are listed there.
 
