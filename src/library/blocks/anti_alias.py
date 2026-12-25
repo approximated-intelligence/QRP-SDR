@@ -25,10 +25,10 @@ C3 = CAP_1N_0402_C0G("ADC kick-back cap")
 TP1 = TP_PAD_D1_5("baseband probe")
 
 
-@description("clamps the ADC pin to RAIL")
+@description("clamps the ADC pin to ANALOG")
 class D1(D_BAT54):
     A1 = OUT
-    K = global_.RAIL
+    K = global_.ANALOG
     A2 = global_.NC
 
 

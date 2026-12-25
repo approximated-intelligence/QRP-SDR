@@ -5,12 +5,12 @@ from parts import (
     CAP_100N_0402,
     IC_MS5351M,
     IND_10U_0603,
-    OSC_TCXO_25M_3225,
+    OSC_TCXO_27M_3225,
     TP_INLINE_0_9X1_1,
     global_,
 )
 
-__doc__ = "MS5351M clock generator + 25 MHz TCXO; the PLL supply is filtered by L1, the TCXO runs from QUIET."
+__doc__ = "MS5351M clock generator + 27 MHz TCXO (+-0.5 ppm); the PLL supply is filtered by L1, the TCXO runs from QUIET."
 CLK0 = Port("LO 0 degrees, to the mixer S0")
 CLK1 = Port("LO 90 degrees, to the mixer S1")
 CLK2 = Port("TX clock, to the PA driver")
@@ -44,10 +44,9 @@ class U1(IC_MS5351M):
     XB = global_.NC
 
 
-@description("25MHz TCXO +-2ppm 3.3V")
-class X1(OSC_TCXO_25M_3225):
+@description("27MHz TCXO +-0.5ppm 1.68-3.63V")
+class X1(OSC_TCXO_27M_3225):
     GND = global_.GND
-    OE = global_.QUIET
     VDD = global_.QUIET
 
 

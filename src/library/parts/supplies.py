@@ -12,8 +12,12 @@ class global_:
         voltage="variable, set by PWM_ENV through the envelope buck",
     )
     QUIET = Supply(
-        "3.3 V low-noise rail from the quiet LDO: clock generator and TCXO.",
-        voltage="3.3 V",
+        "3.0 V low-noise rail from the quiet LDO: clock generator and TCXO.",
+        voltage="3.0 V",
+    )
+    ANALOG = Supply(
+        "3.0 V low-noise analog rail from the analog LDO: VDDA, Tayloe mixer, IQ amps, mic bias.",
+        voltage="3.0 V",
     )
     AUX5 = Supply(
         "5 V aux rail from the 5 V LDO: quiet LDO input, gate driver, display, USB ESD reference.",

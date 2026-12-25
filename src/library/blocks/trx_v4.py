@@ -1,8 +1,9 @@
 from netlist_lang import Domain, Macro, Rule, SubBlock, description
 
 from blocks import (
+    analog_ldo,
     audio_amp,
-    aux5_ldo,
+    aux5_bead,
     buck_3v1,
     buck_env,
     efuse_tps2595,
@@ -10,13 +11,12 @@ from blocks import (
     keyer,
     mounting,
     ms5351_tcxo,
-    pdm_mic,
     quiet_ldo,
     rx_chain,
     stm32_core,
     tx_chain,
     ui_headers,
-    usb_c_port,
+    usb_c_port_5v,
 )
 
 __doc__ = "TRX V4 board"
@@ -28,7 +28,7 @@ class mcu(SubBlock, block=stm32_core):
 
 
 @description("USB-C connector")
-class usb_port(SubBlock, block=usb_c_port):
+class usb_port(SubBlock, block=usb_c_port_5v):
     DP = mcu.USB_DP
     DM = mcu.USB_DM
     BOOST = mcu.PD_BOOST
@@ -53,6 +53,7 @@ class buck_env(SubBlock, block=buck_env):
 @description("headset jack")
 class headset(SubBlock, block=headset_jack):
     MIC_ADC = mcu.MIC_ADC
+    MIC2_ADC = mcu.MIC2_ADC
 
 
 @description("headphone amplifier")
@@ -60,12 +61,6 @@ class audio_amp(SubBlock, block=audio_amp):
     PWM = mcu.PWM_AUD
     TIP = headset.TIP
     RING1 = headset.RING1
-
-
-@description("PDM mic")
-class mic(SubBlock, block=pdm_mic):
-    CLK = mcu.PDM_CLK
-    DATA = mcu.PDM_DAT
 
 
 @description("CW key jack and paddles")
@@ -86,6 +81,7 @@ class ui(SubBlock, block=ui_headers):
     PTT = mcu.PTT
     UART_RX = mcu.UART_RX
     UART_TX = mcu.UART_TX
+    PTT_IN = headset.PTT_IN
 
 
 @description("mounting holes")
@@ -115,13 +111,18 @@ class tx(SubBlock, block=tx_chain):
     RX_OUT = rx.IN
 
 
-@description("5 V aux LDO")
-class aux5(SubBlock, block=aux5_ldo):
+@description("5 V aux supply (bead from VBUS_PROT; LDO in the 9 V PD design)")
+class aux5(SubBlock, block=aux5_bead):
     pass
 
 
-@description("quiet 3.3 V LDO for the clock")
+@description("quiet 3.0 V LDO for the clock")
 class quiet(SubBlock, block=quiet_ldo):
+    pass
+
+
+@description("low-noise 3.0 V LDO for the analog front end")
+class analog(SubBlock, block=analog_ldo):
     pass
 
 
@@ -129,11 +130,7 @@ mcu_core = Macro(
     mcu.mcu_block, rx.mixer.adc_input, domain=Domain.DIGITAL, cluster="MCU_BLE"
 )
 usb_front = Macro(
-    usb_port.J1,
-    usb_port.D1,
-    usb_port.D2,
-    usb_port.D3,
-    usb_port.FB1,
+    usb_port.usb_parts,
     efuse.C2,
     efuse.C3,
     efuse.U1,
@@ -141,11 +138,6 @@ usb_front = Macro(
     efuse.R2,
     efuse.R3,
     efuse.C1,
-    usb_port.U2,
-    usb_port.C1,
-    usb_port.R3,
-    usb_port.R4,
-    usb_port.Q1,
     domain=Domain.DIGITAL,
     emit=(Domain.DIGITAL,),
     cluster="Power_USB",
@@ -161,10 +153,12 @@ power_subsys = Macro(
     usb_front, efuse_probes, buck_3v1.buck_3v1, buck_env.buck_env, cluster="Power_USB"
 )
 mic_path = Macro(
-    mic.U1,
-    mic.C1,
+    headset.R3,
+    headset.C3,
     headset.R1,
     headset.C1,
+    headset.R2,
+    headset.C2,
     domain=Domain.AUDIO,
     emit=(Domain.DIGITAL,),
     susceptible=(Domain.SWITCHING, Domain.HF),
@@ -174,7 +168,7 @@ audio_ui = Macro(
     headset.J1,
     audio_amp.audio_amp,
     mic_path,
-    headset.speaker,
+    headset.audio_header,
     keyer.thumb_paddles,
     cluster="Audio_UI",
 )
@@ -188,7 +182,17 @@ rf_frontend = Macro(
     cluster="RF_Analog",
 )
 ui_headers_on_bottom = Rule(
-    applies_to=(ui.J1, ui.J2, keyer.J1, ui.J3, ui.J4, ui.R1, ui.R2, ui.C1, headset.J1),
+    applies_to=(
+        ui.J1,
+        ui.J2,
+        keyer.J1,
+        ui.J3,
+        ui.R1,
+        ui.R2,
+        ui.C1,
+        headset.J1,
+        headset.J2,
+    ),
     side="bottom",
 )
 place_usb_port_j1 = Rule(
@@ -208,21 +212,30 @@ place_keyer_j1 = Rule(
     weight=250.0,
     rot=180,
     priority=11,
-    north_of=headset.J1,
+    north_of=headset.audio_header,
 )
 place_headset_j1 = Rule(
     applies_to=(headset.J1,),
     edge="W",
-    south_of=keyer.J1,
+    south_of=headset.audio_header,
     attracted_to="NW",
     weight=250.0,
     rot=180,
     priority=10,
-    north_of=headset.speaker,
+)
+place_audio_header = Rule(
+    applies_to=(headset.audio_header,),
+    edge="W",
+    south_of=keyer.J1,
+    north_of=headset.J1,
+    attracted_to="NW",
+    weight=250.0,
+    rot=90,
+    priority=10,
 )
 place_audio_amp = Rule(
     applies_to=(audio_amp.audio_amp,),
-    east_of=(headset.J1, headset.speaker),
+    east_of=(headset.J1, headset.audio_header),
     attracted_to="W",
     weight=24.0,
 )

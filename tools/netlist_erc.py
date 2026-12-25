@@ -66,7 +66,6 @@ def net_of_pins(*, flat: FlatNetlist) -> dict[str, str]:
 
 
 def powered_nets(*, flat: FlatNetlist) -> set[str]:
-    """Supply nets, nets with a power_out pin, and nets reached from those through pass_power parts."""
     net_of = net_of_pins(flat=flat)
     powered = {
         n
@@ -74,11 +73,18 @@ def powered_nets(*, flat: FlatNetlist) -> set[str]:
         if n in flat.supplies
         or any(pin_type(flat=flat, tok=t) == "power_out" for t in toks)
     }
-    bridges = [
-        tuple(net_of.get(f"{ref}.{pad}", "") for pad in p["pin_types"])
-        for ref, p in flat.parts.items()
-        if p.get("pass_power") and len(p["pin_types"]) == 2
-    ]
+    bridges: list[tuple[str, str]] = []
+    for ref, p in flat.parts.items():
+        if not p.get("pass_power"):
+            continue
+        pads = list(p["pin_types"])
+        if len(pads) == 2:
+            bridges.append(
+                (net_of.get(f"{ref}.{pads[0]}", ""), net_of.get(f"{ref}.{pads[1]}", ""))
+            )
+        elif set(pads) == {"1", "2", "3", "4"}:
+            bridges.append((net_of.get(f"{ref}.1", ""), net_of.get(f"{ref}.4", "")))
+            bridges.append((net_of.get(f"{ref}.2", ""), net_of.get(f"{ref}.3", "")))
     grown = True
     while grown:
         reach = {b for a, b in bridges if a in powered} | {
@@ -106,34 +112,36 @@ def erc(*, flat: FlatNetlist) -> list[Finding]:
             ),
             (
                 "output_on_supply",
-                is_supply and any(ty == "output" for _, ty in typed),
+                is_supply and any((ty == "output" for _, ty in typed)),
                 [t for t, ty in typed if ty == "output"],
                 "an output pin is tied to a supply",
             ),
             (
                 "input_undriven",
                 not is_supply
-                and any(ty == "input" for _, ty in typed)
-                and not any(ty in DRIVERS for _, ty in typed),
+                and any((ty == "input" for _, ty in typed))
+                and (not any((ty in DRIVERS for _, ty in typed))),
                 [t for t, ty in typed if ty == "input"],
                 "inputs with nothing that drives them",
             ),
             (
                 "power_in_unpowered",
-                net not in powered and any(ty == "power_in" for _, ty in typed),
+                net not in powered and any((ty == "power_in" for _, ty in typed)),
                 [t for t, ty in typed if ty == "power_in"],
                 "power inputs on a net no supply feeds",
             ),
         )
         found.extend(
-            Finding(
-                rule=rule,
-                net=net,
-                pins=tuple(pin_label(flat=flat, tok=t) for t in pins),
-                message=msg,
+            (
+                Finding(
+                    rule=rule,
+                    net=net,
+                    pins=tuple((pin_label(flat=flat, tok=t) for t in pins)),
+                    message=msg,
+                )
+                for rule, hit, pins, msg in checks
+                if hit
             )
-            for rule, hit, pins, msg in checks
-            if hit
         )
     return found
 

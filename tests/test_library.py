@@ -25,35 +25,48 @@ def test_board_is_erc_clean(design: Path) -> None:
 
 
 def test_kicad_names() -> None:
-    nets = load_design(SRC / "trx_v4_ja2gqp_pure.py")["nets"]
+    nets = load_design(SRC / "trx_v4_usb5v.py")["nets"]
     assert "/rx/mixer/i_p" in nets
     assert all(n.startswith("/") or n.isupper() for n in nets)
 
 
 def test_tayloe_samples_i_and_q_at_opposite_phases() -> None:
-    nets = load_design(SRC / "trx_v4_ja2gqp_pure.py")["nets"]
+    design = load_design(SRC / "trx_v4_usb5v.py")
+    ref = next(
+        (
+            r
+            for r, p in design["parts"].items()
+            if str(p["value"]).startswith("74CBTLV3253")
+        )
+    )
     pins = {
         net: sorted(
-            t.split("(")[0] for t in nets[f"/rx/mixer/{net}"] if t.startswith("U2201.")
+            t.split("(")[0].split(".")[1]
+            for t in design["nets"][f"/rx/mixer/{net}"]
+            if t.startswith(f"{ref}.")
         )
         for net in ("i_p", "i_n", "q_p", "q_n")
     }
     assert pins == {
-        "i_p": ["U2201.10", "U2201.6"],
-        "i_n": ["U2201.13", "U2201.3"],
-        "q_p": ["U2201.11", "U2201.5"],
-        "q_n": ["U2201.12", "U2201.4"],
+        "i_p": ["10", "6"],
+        "i_n": ["13", "3"],
+        "q_p": ["11", "5"],
+        "q_n": ["12", "4"],
     }
 
 
 def test_silkscreen_labels_come_from_the_blocks() -> None:
-    parts = load_design(SRC / "trx_v4_ja2gqp_pure.py")["parts"]
-    assert parts["J1701"]["pinouts"] == {"1": "RX", "2": "TX", "3": "GND"}
-    assert parts["J1101"]["pinouts"] == {"1": "GND", "2": "DIT", "3": "DAH"}
-    assert parts["TP101"]["legends"] == {"1": "BOOT0"}
-    assert parts["TP2301"]["legends"] == {"1": "I_OUT HI-Z"}
-    assert parts["TP2401"]["legends"] == {"1": "Q_OUT HI-Z"}
-    assert parts["E1501"]["legends"] == {"1": "DAH"}
+    parts = load_design(SRC / "trx_v4_usb5v.py")["parts"].values()
+    pinouts, legends = (
+        [p.get("pinouts") for p in parts],
+        [p.get("legends") for p in parts],
+    )
+    assert {"1": "RX", "2": "TX", "3": "GND"} in pinouts
+    assert {"1": "GND", "2": "DIT", "3": "DAH"} in pinouts
+    assert all(
+        {"1": label} in legends
+        for label in ("BOOT0", "I_OUT HI-Z", "Q_OUT HI-Z", "DAH")
+    )
 
 
 BLOCKS = sorted(

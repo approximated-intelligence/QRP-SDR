@@ -659,6 +659,13 @@ def read_block(
         "macros": {},
         "rules": {},
     }
+    first_line = src.tree.body[0].lineno if src.tree.body else 1
+    defn["_src_path"] = (
+        src.path.relative_to(Path.cwd())
+        if src.path.is_relative_to(Path.cwd())
+        else src.path
+    ).as_posix()
+    defn["_src_line"] = first_line
     own: set[str] = set()
     part_of: dict[str, str] = {}
     seen: set[str] = set()

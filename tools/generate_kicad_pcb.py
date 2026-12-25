@@ -151,7 +151,46 @@ def build_declarative_footprint(
             pad.SetLayerSet(lset)
         if pnum in mapped_nets:
             pad.SetNet(mapped_nets[pnum])
+        if shp == "ring":
+            ring_w = (float(pdef["w_mm"]) - float(pdef["inner_mm"])) / 2
+            ring_r = (float(pdef["w_mm"]) + float(pdef["inner_mm"])) / 4
+            pad.SetShape(pcbnew.PAD_SHAPE_CUSTOM)
+            pad.SetAnchorPadShape(pcbnew.F_Cu, pcbnew.PAD_SHAPE_CIRCLE)
+            pad.SetSize(pcbnew.VECTOR2I(pcbnew.FromMM(ring_w), pcbnew.FromMM(ring_w)))
+            pad.SetPosition(
+                pcbnew.VECTOR2I(
+                    pcbnew.FromMM(float(pdef["x_mm"]) + ring_r),
+                    pcbnew.FromMM(float(pdef["y_mm"])),
+                )
+            )
+            ring = pcbnew.PCB_SHAPE(None, pcbnew.SHAPE_T_CIRCLE)
+            ring.SetStart(pcbnew.VECTOR2I(pcbnew.FromMM(-ring_r), 0))
+            ring.SetEnd(pcbnew.VECTOR2I(0, 0))
+            ring.SetWidth(pcbnew.FromMM(ring_w))
+            ring.SetFilled(False)
+            ring.thisown = False
+            pad.AddPrimitiveShape(pcbnew.F_Cu, ring)
         fp.Add(pad)
+    match spec:
+        case {"holes": holes}:
+            hole_defs = list(holes)
+        case _:
+            hole_defs = []
+    for hdef in hole_defs:
+        hole = pcbnew.PAD(fp)
+        hole.SetNumber("")
+        hole.SetShape(pcbnew.PAD_SHAPE_CIRCLE)
+        hole.SetAttribute(pcbnew.PAD_ATTRIB_NPTH)
+        hole.SetLayerSet(hole.UnplatedHoleMask())
+        hole_d = pcbnew.FromMM(float(hdef["drill_mm"]))
+        hole.SetDrillSize(pcbnew.VECTOR2I(hole_d, hole_d))
+        hole.SetSize(pcbnew.VECTOR2I(hole_d, hole_d))
+        hole.SetPosition(
+            pcbnew.VECTOR2I(
+                pcbnew.FromMM(float(hdef["x_mm"])), pcbnew.FromMM(float(hdef["y_mm"]))
+            )
+        )
+        fp.Add(hole)
     if (
         len(pad_items) > 2
         and (not spec.get("dnp"))

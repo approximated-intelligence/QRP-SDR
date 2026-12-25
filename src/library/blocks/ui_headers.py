@@ -1,4 +1,4 @@
-from netlist_lang import Chain, Junction, Port, Rule, description
+from netlist_lang import Chain, Port, Rule, description
 from parts import (
     CAP_1N_0402_C0G,
     CONN_HDR_1X03_2_54,
@@ -16,7 +16,7 @@ ENC_A = Port("encoder A")
 ENC_B = Port("encoder B")
 ENC_SW = Port("encoder push switch")
 PTT = Port("PTT button, to the MCU")
-ptt_in = Junction("PTT header pin")
+PTT_IN = Port("PTT contact from the off-board audio header, into R1")
 OLED_SDA = Port("OLED I2C data")
 OLED_SCL = Port("OLED I2C clock")
 
@@ -38,22 +38,12 @@ class J2(CONN_HDR_1X06_2_54):
     P6 = global_.NC
 
 
-@description("PTT button header")
-class J4(CONN_HDR_1X03_2_54):
-    P1 = ptt_in.silkscreen("PTT")
-    P2 = global_.GND.silkscreen("GND")
-    P3 = global_.NC
-
-
-R1 = RES_100R_0402("ptt_in - R1 100R - PTT")
+R1 = RES_100R_0402("PTT_IN - R1 100R - PTT")
 R2 = RES_10K_0402("RAIL - R2 10k - PTT")
 C1 = CAP_1N_0402_C0G("PTT - C1 1nF - GND")
-ptt_series = Chain("ptt_in - R1 100R - PTT", ptt_in - R1 - PTT)
+ptt_series = Chain("PTT_IN - R1 100R - PTT", PTT_IN - R1 - PTT)
 ptt_pullup = Chain("RAIL - R2 10k - PTT", global_.RAIL - R2 - PTT)
 ptt_filter = Chain("PTT - C1 1nF - GND", PTT - C1 - global_.GND)
-place_j4 = Rule(
-    applies_to=(J4,), edge="N", attracted_to="N", weight=35.0, rot=90, priority=6
-)
 
 
 @description("OLED I2C 1x4 2.54mm header")

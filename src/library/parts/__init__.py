@@ -25,7 +25,7 @@ from parts.ic_stm32u375ceu6 import IC_STM32U375CEU6 as IC_STM32U375CEU6
 from parts.ic_sy8088aac import IC_SY8088AAC as IC_SY8088AAC
 from parts.ic_tlv3201aidbvr import IC_TLV3201AIDBVR as IC_TLV3201AIDBVR
 from parts.ic_tlv62569dbvr import IC_TLV62569DBVR as IC_TLV62569DBVR
-from parts.ic_tps7a2033pdbvr import IC_TPS7A2033PDBVR as IC_TPS7A2033PDBVR
+from parts.ic_tps7a2030pdbvr import IC_TPS7A2030PDBVR as IC_TPS7A2030PDBVR
 from parts.ic_tps62160dsgr import IC_TPS62160DSGR as IC_TPS62160DSGR
 from parts.ic_tps259535dsgt import IC_TPS259535DSGT as IC_TPS259535DSGT
 from parts.ic_tps259541dsgr import IC_TPS259541DSGR as IC_TPS259541DSGR
@@ -33,7 +33,7 @@ from parts.ic_ts3usb221 import IC_TS3USB221 as IC_TS3USB221
 from parts.ic_ts922 import IC_TS922 as IC_TS922
 from parts.led_green_0805 import LED_GREEN_0805 as LED_GREEN_0805
 from parts.led_red_0805 import LED_RED_0805 as LED_RED_0805
-from parts.osc_tcxo_25m_3225 import OSC_TCXO_25M_3225 as OSC_TCXO_25M_3225
+from parts.osc_tcxo_27m_3225 import OSC_TCXO_27M_3225 as OSC_TCXO_27M_3225
 from parts.passives import CAP_1N5_0805_C0G as CAP_1N5_0805_C0G
 from parts.passives import CAP_1N8_0402_C0G as CAP_1N8_0402_C0G
 from parts.passives import CAP_1N_0402_C0G as CAP_1N_0402_C0G

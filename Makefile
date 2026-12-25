@@ -1,34 +1,34 @@
 LIBRARY := $(wildcard src/library/parts/*.py src/library/blocks/*.py)
-FREEROUTING ?= ./third_party/freerouting-2.6.0-linux-x64/bin/freerouting
+FREEROUTING ?= ./freerouting-2.6.0-linux-x64/bin/freerouting
 
-.PHONY: all kicad10-audit resolve-bom verify-bom spice-verify ja2gqp_pure unified_cell clean code-audit design-audit
+.PHONY: all kicad10-audit resolve-bom verify-bom spice-verify usb5v pd9v clean code-audit design-audit
 .SECONDARY:
 
-all: ja2gqp_pure unified_cell
+all: usb5v pd9v
 
 code-audit: generated/code_audit.md
 
 generated/code_audit.md: tools/*.py Makefile
 	mkdir -p generated
 	uv run python3 tools/code_audit.py --out-md $@
-design-audit: generated_ja2gqp_pure/design_audit.md generated_unified_cell/design_audit.md
+design-audit: generated_usb5v/design_audit.md generated_pd9v/design_audit.md
 
 generated_%/design_audit.md: src/trx_v4_%.py src/trx_v4_base.py $(LIBRARY) tools/design_audit.py Makefile
 	mkdir -p generated_$*
 	uv run python3 tools/design_audit.py --design $< --out-md $@
 
-kicad10-audit: generated_ja2gqp_pure/kicad10_audit.md generated_unified_cell/kicad10_audit.md
+kicad10-audit: generated_usb5v/kicad10_audit.md generated_pd9v/kicad10_audit.md
 
-resolve-bom: third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3 src/trx_v4_ja2gqp_pure.py src/trx_v4_unified_cell.py tools/resolve_lcsc_parts.py Makefile
+resolve-bom: third_party/jlcpcb-parts-database/db_build/jlcpcb-components.sqlite3 src/trx_v4_usb5v.py src/trx_v4_pd9v.py tools/resolve_lcsc_parts.py Makefile
 	uv run python3 tools/resolve_lcsc_parts.py
 
-verify-bom: generated_ja2gqp_pure/lcsc_bom_verification.md generated_unified_cell/lcsc_bom_verification.md
+verify-bom: generated_usb5v/lcsc_bom_verification.md generated_pd9v/lcsc_bom_verification.md
 
-spice-verify: generated_ja2gqp_pure/spice_report.md generated_unified_cell/spice_report.md
+spice-verify: generated_usb5v/spice_report.md generated_pd9v/spice_report.md
 
-ja2gqp_pure: generated_ja2gqp_pure/TRX_V4.svg generated_ja2gqp_pure/placed_renders/top.png generated_ja2gqp_pure/placed_renders/bottom.png generated_ja2gqp_pure/renders/top.png generated_ja2gqp_pure/renders/bottom.png generated_ja2gqp_pure/UPLOAD/TRX_V4_gerbers.zip generated_ja2gqp_pure/UPLOAD/BOM_V4.csv generated_ja2gqp_pure/UPLOAD/CPL_V4.csv generated_ja2gqp_pure/UPLOAD/HOWTO.md generated_ja2gqp_pure/svg_layers/F_Cu.svg generated_ja2gqp_pure/svg_layers/In1_Cu.svg generated_ja2gqp_pure/svg_layers/In2_Cu.svg generated_ja2gqp_pure/svg_layers/B_Cu.svg
+usb5v: generated_usb5v/TRX_V4.svg generated_usb5v/placed_renders/top.png generated_usb5v/placed_renders/bottom.png generated_usb5v/renders/top.png generated_usb5v/renders/bottom.png generated_usb5v/UPLOAD/TRX_V4_gerbers.zip generated_usb5v/UPLOAD/BOM_V4.csv generated_usb5v/UPLOAD/CPL_V4.csv generated_usb5v/UPLOAD/HOWTO.md generated_usb5v/svg_layers/F_Cu.svg generated_usb5v/svg_layers/In1_Cu.svg generated_usb5v/svg_layers/In2_Cu.svg generated_usb5v/svg_layers/B_Cu.svg
 
-unified_cell: generated_unified_cell/TRX_V4.svg generated_unified_cell/placed_renders/top.png generated_unified_cell/placed_renders/bottom.png generated_unified_cell/renders/top.png generated_unified_cell/renders/bottom.png generated_unified_cell/UPLOAD/TRX_V4_gerbers.zip generated_unified_cell/UPLOAD/BOM_V4.csv generated_unified_cell/UPLOAD/CPL_V4.csv generated_unified_cell/UPLOAD/HOWTO.md generated_unified_cell/svg_layers/F_Cu.svg generated_unified_cell/svg_layers/In1_Cu.svg generated_unified_cell/svg_layers/In2_Cu.svg generated_unified_cell/svg_layers/B_Cu.svg
+pd9v: generated_pd9v/TRX_V4.svg generated_pd9v/placed_renders/top.png generated_pd9v/placed_renders/bottom.png generated_pd9v/renders/top.png generated_pd9v/renders/bottom.png generated_pd9v/UPLOAD/TRX_V4_gerbers.zip generated_pd9v/UPLOAD/BOM_V4.csv generated_pd9v/UPLOAD/CPL_V4.csv generated_pd9v/UPLOAD/HOWTO.md generated_pd9v/svg_layers/F_Cu.svg generated_pd9v/svg_layers/In1_Cu.svg generated_pd9v/svg_layers/In2_Cu.svg generated_pd9v/svg_layers/B_Cu.svg
 
 generated_%/kicad10_audit.md: generated/code_audit.md generated_%/design_audit.md Makefile
 	mkdir -p generated_$*
@@ -142,4 +142,4 @@ generated_%/UPLOAD/TRX_V4_gerbers.zip: generated_%/jlcpcb_package_check.md gener
 	uv run python3 tools/pack_gerbers.py --out-zip $@ --jlcpcb-dir generated_$*/jlcpcb_out
 
 clean:
-	rm -rf generated generated_ja2gqp_pure generated_unified_cell
+	rm -rf generated generated_usb5v generated_pd9v

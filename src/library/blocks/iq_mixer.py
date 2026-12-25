@@ -76,7 +76,7 @@ class U1(IC_74CBTLV3253PGG):
     P1OE = global_.GND.pinout("1OE", Role.GND)
     P2OE = global_.GND.pinout("2OE", Role.GND)
     GND = global_.GND.pinout("GND", Role.GND)
-    VCC = global_.RAIL.pinout("VCC", Role.PWR)
+    VCC = global_.ANALOG.pinout("VCC", Role.PWR)
     S0 = LO0.pinout("S0", Role.SIGNAL)
     S1 = LO90.pinout("S1", Role.SIGNAL)
     P1A = RF.pinout("1A_RF", Role.SIGNAL)
@@ -94,7 +94,7 @@ class U1(IC_74CBTLV3253PGG):
 @description("dual op-amp: A is the I difference amp, B the Q difference amp")
 class U2(IC_OPA2320AIDR):
     V_N = global_.GND.pinout("V-", Role.GND)
-    V_P = global_.RAIL.pinout("VDD", Role.PWR)
+    V_P = global_.ANALOG.pinout("VDD", Role.PWR)
     INA_P = i_opa_p.pinout("IN+_A", Role.SIGNAL, i_p)
     INA_N = i_opa_n.pinout("IN-_A", Role.SIGNAL, i_n)
     INB_P = q_opa_p.pinout("IN+_B", Role.SIGNAL, q_p)
@@ -126,7 +126,7 @@ sample_q_n = Chain("Q- sampling cap to ground", q_n - C6 - global_.GND)
 opamp_decoupling = Chain("100nF decoupling at U2 V+", U2.V_P - C7 - U2.V_N)
 opamp_bulk = Chain("1uF bulk decoupling at U2 V+", U2.V_P - C8 - U2.V_N)
 vref_divider = Chain(
-    "VREF divider across the rail", global_.RAIL - R1 - vref - R2 - global_.GND
+    "VREF divider across the rail", global_.ANALOG - R1 - vref - R2 - global_.GND
 )
 vref_filter = Chain("VREF filter cap", vref - C9 - global_.GND)
 vref_probe = Chain("VREF probe", vref - TP1.P1)

@@ -1,12 +1,12 @@
 from netlist_lang import Part, Pin, Underside, description, input, passive, power_in
 
 
-@description("74CBTLV3253PGG")
+@description("74CBTLV3253PW")
 class IC_74CBTLV3253PGG(
     Part,
-    value="74CBTLV3253PGG",
+    value="74CBTLV3253PW",
     footprint="Package_SO:TSSOP-16_4.4x5mm_P0.65mm",
-    lcsc="C1547146",
+    lcsc="C546447",
     underside=Underside.TIES,
 ):
     P1OE = Pin(1, input, "1OE")

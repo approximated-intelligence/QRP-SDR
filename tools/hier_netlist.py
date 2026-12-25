@@ -46,6 +46,8 @@ RESERVED_BLOCK_KEYS: frozenset[str] = frozenset(
         "macros",
         "rules",
         "underside",
+        "_src_path",
+        "_src_line",
     }
 )
 SUB_BLOCK_RE = "^[a-z][a-z0-9_]*$"
@@ -72,6 +74,7 @@ def _seq(n: int) -> tuple[str, ...]:
 
 
 _STD_FOOTPRINT_PADS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("^Inductor_SMD:L_CommonMode", _seq(4)),
     ("^(Resistor_SMD|Capacitor_SMD|Inductor_SMD|LED_SMD|Diode_SMD):", _seq(2)),
     ("^TestPoint:", _seq(1)),
     ("^MountingHole:.*_Pad", _seq(1)),
@@ -151,6 +154,7 @@ class Graph(NamedTuple):
     rules: dict[str, dict]
     pin_decls: list[PinDecl]
     point_nodes: dict[str, int]
+    errors: list[str]
 
 
 class Cfg(NamedTuple):
@@ -179,6 +183,7 @@ def new_graph() -> Graph:
         rules={},
         pin_decls=[],
         point_nodes={},
+        errors=[],
     )
 
 
@@ -683,68 +688,78 @@ def expand(
     *, g: Graph, cfg: Cfg, name: str, path: tuple[str, ...], stack: tuple[str, ...]
 ) -> dict[str, tuple[int, list[str]]]:
     """Expands one block instance recursively; returns, per port, its net node and the types of the pins on it inside."""
-    where = f"/{'/'.join(path)} ({name})"
-    if name in stack:
-        raise ValueError(f"cyclic block nesting: {' -> '.join((*stack, name))}")
-    block = dict(cfg.defs[name])
-    g.instance_blocks["/" + "/".join(path)] = name
-    scope = place(
-        g=g, cfg=cfg, block=block, path=path, where=where, stack=(*stack, name)
-    )
-    connect(g=g, cfg=cfg, scope=scope, block=block)
-    unused = sorted(set(scope.own_ports) - scope.ports_used)
-    if unused:
-        raise ValueError(f"{where}: declared ports never used: {unused}")
-    lonely = sorted(j for j in scope.junctions if scope.junction_uses.get(j, 0) < 2)
-    if lonely:
-        raise ValueError(
-            f"{where}: junctions must be used by at least two connections: {lonely}"
+    try:
+        block = dict(cfg.defs[name])
+        src_loc = (
+            f"{block['_src_path']}:{block.get('_src_line', 1)}: "
+            if "_src_path" in block
+            else ""
         )
-    both = sorted((f"{r}.{p}" for r, p in scope.nc & scope.touched))
-    if both:
-        raise ValueError(f"{where}: pins both connected and NC: {both}")
-    loose = sorted(
-        (
-            f"{r}.{p.removeprefix('.')}"
-            for r, pins in scope.pins_of.items()
-            for p in pins.pads
-            if (r, p) not in scope.touched | scope.nc
+        inst_label = "/" + "/".join(path) if path else "/"
+        where = f"{src_loc}{inst_label} ({name})"
+        if name in stack:
+            raise ValueError(f"cyclic block nesting: {' -> '.join((*stack, name))}")
+        g.instance_blocks["/" + "/".join(path)] = name
+        scope = place(
+            g=g, cfg=cfg, block=block, path=path, where=where, stack=(*stack, name)
         )
-    )
-    if loose:
-        raise ValueError(f"{where}: pins neither connected nor NC: {loose}")
-    inside_nc = sorted(
-        (
-            f"{r}.{p}"
-            for r, p in scope.touched
-            if scope.pins_of[r].types.get(p) == "no_connect"
+        connect(g=g, cfg=cfg, scope=scope, block=block)
+        unused = sorted(set(scope.own_ports) - scope.ports_used)
+        if unused:
+            raise ValueError(f"{where}: declared ports never used: {unused}")
+        lonely = sorted(j for j in scope.junctions if scope.junction_uses.get(j, 0) < 2)
+        if lonely:
+            raise ValueError(
+                f"{where}: junctions must be used by at least two connections: {lonely}"
+            )
+        both = sorted((f"{r}.{p}" for r, p in scope.nc & scope.touched))
+        if both:
+            raise ValueError(f"{where}: pins both connected and NC: {both}")
+        loose = sorted(
+            (
+                f"{r}.{p.removeprefix('.')}"
+                for r, pins in scope.pins_of.items()
+                for p in pins.pads
+                if (r, p) not in scope.touched | scope.nc
+            )
         )
-    )
-    if inside_nc:
-        raise ValueError(
-            f"{where}: pins of type no_connect may only go to NC: {inside_nc}"
+        if loose:
+            raise ValueError(f"{where}: pins neither connected nor NC: {loose}")
+        inside_nc = sorted(
+            (
+                f"{r}.{p}"
+                for r, p in scope.touched
+                if scope.pins_of[r].types.get(p) == "no_connect"
+            )
         )
-    declare(g=g, scope=scope, block=block)
-    inst = "/".join(path)
-    g.point_nodes.update(
-        {
-            f"/{inst}/{p}" if inst else f"/{p}": n
-            for p, n in {**scope.own_ports, **scope.junctions}.items()
-        }
-    )
-    ports: dict[str, tuple[int, list[str]]] = {}
-    for pname, node in scope.own_ports.items():
-        root = node_find(g=g, a=node)
-        types = sorted(
+        if inside_nc:
+            raise ValueError(
+                f"{where}: pins of type no_connect may only go to NC: {inside_nc}"
+            )
+        declare(g=g, scope=scope, block=block)
+        inst = "/".join(path)
+        g.point_nodes.update(
             {
-                scope.pins_of[r].types[p]
-                for (r, p), n in scope.node_of.items()
-                if node_find(g=g, a=n) == root
+                f"/{inst}/{p}" if inst else f"/{p}": n
+                for p, n in {**scope.own_ports, **scope.junctions}.items()
             }
         )
-        ports[pname] = (node, types)
-        g.port_types[f"/{'/'.join(path)}/{pname}"] = types
-    return ports
+        ports: dict[str, tuple[int, list[str]]] = {}
+        for pname, node in scope.own_ports.items():
+            root = node_find(g=g, a=node)
+            types = sorted(
+                {
+                    scope.pins_of[r].types[p]
+                    for (r, p), n in scope.node_of.items()
+                    if node_find(g=g, a=n) == root
+                }
+            )
+            ports[pname] = (node, types)
+            g.port_types[f"/{'/'.join(path)}/{pname}"] = types
+        return ports
+    except ValueError as _err:
+        g.errors.append(str(_err))
+        return {}
 
 
 def board_name(*, g: Graph, scope: Scope, sym: object) -> object:
@@ -906,6 +921,11 @@ def compile_design(
         raise ValueError(f"top block {top!r} must not declare ports")
     g = new_graph()
     expand(g=g, cfg=cfg, name=top, path=(), stack=())
+    if g.errors:
+        unique_errs = list(dict.fromkeys(g.errors))
+        raise ValueError(
+            f"{len(unique_errs)} compile error(s):\n  " + "\n  ".join(unique_errs)
+        )
     apply_labels(g=g)
     nets = collect_nets(g=g)
     return FlatNetlist(

@@ -15,3 +15,4 @@ class CONN_JACK_3_5_SJ43516(
     R1 = Pin(3, passive)
     R2 = Pin(4, passive)
     SW = Pin(5, passive)
+    RS = Pin(6, passive)

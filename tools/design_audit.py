@@ -201,36 +201,53 @@ DESIGNATOR_LIT_RE = re.compile(
 
 
 def check_handover_designator_ssot(boms: list[Path]) -> list[str]:
-    """Parses project docs declared in [project].docs and verifies designators against all variant BOMs."""
+    """Checks board refs named in the [project].docs against all variant BOMs; LCSC table columns are skipped."""
     from markdown_it import MarkdownIt
 
     all_boms = sorted({*boms, *discover_designs()})
     valid_refs = {
         r["Designator"].strip() for bp in all_boms if bp.exists() for r in bom_rows(bp)
     }
-    docs: set[Path] = set()
-    for bp in all_boms:
-        if bp.exists():
-            meta = load_design(bp).get("project", {})
-            docs.update(Path(d) for d in meta.get("docs", ()))
+    docs = {
+        Path(d)
+        for bp in all_boms
+        if bp.exists()
+        for d in load_design(bp)["project"]["docs"]
+    }
     tok_re = re.compile(
-        "(?<![A-Za-z0-9_\\.])((?:U_|J_|D_|Q_|R_|C_|L_|X_|Y_|SW_|TP_|LED_|BPF_)[A-Za-z0-9_]*\\d+)(?![A-Za-z0-9_.])"
+        "(?<![A-Za-z0-9_.])((?:U|J|D|Q|R|L|X|Y|E|H|SW|TP|FB|LS)[0-9]{3,4}|C[0-9]{3})(?![A-Za-z0-9_.])"
     )
-    md = MarkdownIt("commonmark").enable("table")
     errs: list[str] = []
-    for doc_p in sorted(docs):
-        if not doc_p.exists():
-            continue
-        for tok in md.parse(doc_p.read_text(encoding="utf-8")):
-            if tok.type == "inline":
-                lineno = next(iter(tok.map), -1) + 1 if tok.map else 0
-                for child in tok.children or ():
-                    if child.type in ("text", "code_inline"):
-                        errs.extend(
-                            f"[DOC_STALE_REF] {doc_p}:{lineno}: {m.group(1)!r} not in BOM"
-                            for m in tok_re.finditer(child.content)
-                            if m.group(1) not in valid_refs
-                        )
+    for doc_p in sorted(p for p in docs if p.exists()):
+        heads: list[str] = []
+        col, in_head = (0, False)
+        for tok in (
+            MarkdownIt("commonmark")
+            .enable("table")
+            .parse(doc_p.read_text(encoding="utf-8"))
+        ):
+            match tok.type:
+                case "thead_open":
+                    heads, in_head = ([], True)
+                case "thead_close":
+                    in_head = False
+                case "tr_open":
+                    col = -1
+                case "th_open" | "td_open":
+                    col += 1
+                case "inline" if in_head:
+                    heads.append(tok.content.upper())
+                case "inline" if not (0 <= col < len(heads) and "LCSC" in heads[col]):
+                    lineno = tok.map[0] + 1 if tok.map else 0
+                    errs.extend(
+                        f"[DOC_STALE_REF] {doc_p}:{lineno}: {m.group(1)!r} not in BOM"
+                        for child in tok.children or ()
+                        if child.type in ("text", "code_inline")
+                        for m in tok_re.finditer(child.content)
+                        if m.group(1) not in valid_refs
+                    )
+            if tok.type == "table_close":
+                heads, col = ([], 0)
     return sorted(set(errs))
 
 

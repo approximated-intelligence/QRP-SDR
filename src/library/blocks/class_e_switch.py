@@ -11,6 +11,7 @@ from parts import (
     RES_1K_0402,
     RES_10K_0402,
     RES_10R_0402,
+    RES_100K_0402,
     TP_PAD_D1_5,
     global_,
 )
@@ -34,6 +35,7 @@ C5 = CAP_10U_0805("10uF bulk on VPA")
 C6 = CAP_10U_0805("10uF bulk on VPA")
 R2 = RES_10K_0402("VPA - R2 10k - DRAIN_DET")
 R3 = RES_1K_0402("DRAIN_DET - R3 1k - GND")
+R4 = RES_100K_0402("IN - R4 100k - GND")
 TP1 = TP_PAD_D1_5("test point on drv").silkscreen("GATE HI-Z")
 
 
@@ -90,6 +92,7 @@ pa_stage = Macro(
     R3,
     D1,
     TP1,
+    R4,
     domain=Domain.HF,
     emit=(Domain.HF,),
     susceptible=(Domain.SWITCHING, Domain.DIGITAL, Domain.UHF),
@@ -118,3 +121,4 @@ gate_drv_filter = Rule(
     min_atten_db=35.0,
     at_hz=1500000.0,
 )
+in_to_gnd = Chain("IN - R4 100k - GND", IN - R4 - global_.GND)

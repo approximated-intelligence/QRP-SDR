@@ -132,7 +132,7 @@ These are the hard rules the design must satisfy. Each has a stated reason. If y
 | 32 | 5 V gate drive via 74AHCT1G125. | EPC2037 requires 5 V Vgs for low R_ds(on). |
 | 33 | Hardware T/R interlock (74LVC1G04 + 100 kΩ pull-down). | Fail-safe on MCU reset. |
 | 34 | Extensive bypass capacitors at every IC. | USB-C power quality. |
-| 35 | Antenna ESD protection (SMAJ15A at J_ANT). | Protects the T/R switch. |
+| 35 | Antenna ESD protection (PESD24VF1BL at J_ANT). | Protects the T/R switch. |
 | 36 | DC block at antenna port (10 nF C0G). | Protects against DC path from antenna or ground-referenced structures. |
 | 37 | Mounting holes (4× M3). | Mechanical. |
 | 38 | Board outline sized to 85.6×54.0 mm (ID-1 EC-card) on DIN A7 sheet. | Layout room for 189 parts + 1812 inductors. |
@@ -384,7 +384,7 @@ N_LPF → Q_RX1 → Q_RX2 → RX BPF → Tayloe → anti-alias → ADC → MCU �
 ```
 
 **What each term means:**
-- `D_ANT1` — antenna ESD protection (SMAJ15A TVS diode).
+- `D_ANT1` — antenna ESD protection (PESD24VF1BL ESD diode).
 - `C_DC1` — 10 nF C0G DC block.
 - `universal cells (reverse)` — the same LPF used in TX, now passing the received signal from the antenna back toward the receiver.
 - `N_LPF` — the LPF input node (7.83 Ω side).
@@ -419,16 +419,16 @@ The `Q_RX` pair is ON, connecting the LPF input to the RX BPF. The `Q_TX` pair i
 
 **Control (fail-safe):**
 ```
-GPIO_TR ──┬── R_g_tx1 (100 Ω) ‖ D_g_tx1 (BAT54) ── Q_TX1.G, Q_TX2.G
+GPIO_TR ──┬── 10 kΩ → Q_RXDRV1 (PNP) → 4.7 kΩ → Q_RX1.G, Q_RX2.G
           ├── R_pd_tr1 (100 kΩ) → GND
-          └── U_TR_INV1.IN (74LVC1G04) → R_g_rx1 (100 Ω) ‖ D_g_rx1 (BAT54) → Q_RX1.G, Q_RX2.G
+          └── U_TR_INV1.IN (74LVC1G04) → 10 kΩ → Q_TXDRV1 (PNP) → 4.7 kΩ → Q_TX1.G, Q_TX2.G
 ```
 
 **What each term means:**
 - `GPIO_TR` — the MCU pin that controls TX/RX.
-- `R_G_TX1`, `R_G_RX1` — 100 Ω series turn-on resistors with parallel `D_G_TX1`, `D_G_RX1` (`BAT54`) fast turn-off Schottky diodes, which damp ringing.
+- `R_G_TX1`, `R_G_RX1` — 4.7 kΩ gate resistors. A PNP (`Q_TXDRV1`, `Q_RXDRV1`, MMBT3906) pulls the gates to 3.1 V when its pair is on. When off, the PNP is open and 47 kΩ ties the gates to the common source, so they follow the RF and the pair stays off at 3 W. Keep the RF off for 0.5 ms after switching.
 - `R_PD_TR1` — a 100 kΩ pull-down. If the MCU resets or the pin floats, the pull-down forces `GPIO_TR` low, which forces the radio into RX (safe) mode.
-- `U_TR_INV1` — a 74LVC1G04 inverter. It produces the complement of `GPIO_TR`, so the TX pair and RX pair are never both ON.
+- `U_TR_INV1` — a 74LVC1G04 inverter. It produces the complement of `GPIO_TR`, which the TX pair's active-low PNP needs. The TX pair and RX pair are never both ON.
 
 | GPIO_TR | Q_TX pair | Q_RX pair | State |
 | :--- | :--- | :--- | :--- |
@@ -517,7 +517,7 @@ Both bucks are on L4 (digital side), isolated from the RF on L1 by the L2 ground
 
 ### 5.11 Antenna port
 
-The antenna connector (J_ANT1, U.FL) is connected through a 10 nF C0G DC block (`C_DC1`) to the LPF output. An SMAJ15A TVS (`D_ANT1`) clamps the antenna line to ground against ESD. **No coupler is on this board** — it is deferred to a future revision (see §22.5).
+The antenna connector (J_ANT1, U.FL) is connected through a 10 nF C0G DC block (`C_DC1`) to the LPF output. A PESD24VF1BL ESD diode (`D_ANT1`) clamps the antenna line to ground against ESD. **No coupler is on this board** — it is deferred to a future revision (see §22.5).
 
 ### 5.12 The three 7.83 Ω nodes
 
@@ -677,12 +677,12 @@ This section explains every major component choice, including the alternatives t
 | Parameter | Value |
 | :--- | :--- |
 | Part | 74LVC1G04 (LCSC C56153388) |
-| Function | Invert GPIO_TR → RX gate drive |
+| Function | Invert GPIO_TR → active-low TX gate drive |
 | Power | 3.1 V |
 | Package | SC-70-5 |
-| Gate RC-diode | 100 Ω + BAT54 (D_G_RX1) |
+| Gate RC-diode | MMBT3906 driver, 4.7 kΩ to the gate, 47 kΩ gate to source |
 
-**Why this part:** the T/R interlock requires that the TX pair and RX pair are never both ON. The 74LVC1G04 inverts `GPIO_TR`, so the RX gate drive is the complement of the TX gate drive. If the MCU resets, the 100 kΩ pull-down forces `GPIO_TR` low, which forces the RX pair ON and the TX pair OFF — a safe state.
+**Why this part:** the T/R interlock requires that the TX pair and RX pair are never both ON. The 74LVC1G04 inverts `GPIO_TR`, and drives the TX pair's PNP; GPIO_TR drives the RX pair's PNP directly. If the MCU resets, the 100 kΩ pull-down forces `GPIO_TR` low, which forces the RX pair ON and the TX pair OFF — a safe state.
 
 ### 6.8 Anti-alias op-amp — OPA2320
 
@@ -737,13 +737,13 @@ This section explains every major component choice, including the alternatives t
 - **CC1, CC2** — 5.1 kΩ Rd resistors to GND. These are the USB-C sink identification resistors.
 
 **U_EFUSE1 TPS259535 configuration (Rev 40M).** The 40L netlist left the TPS259535 without an ILIM resistor, UVLO divider, or dVdt capacitor. Rev 40M adds:
-- `R_ILIM1 = 9.53 kΩ 1%` from ILIM to GND → 600 mA circuit-breaker (per TPS2595 datasheet R_ILIM1 = 5747 / I_LIM(A) = 9578 Ω, rounded to 9.53 kΩ).
+- `R_ILIM1 = 2 kΩ 1%` from ILIM to GND → 1.04 A limit (TPS2595 datasheet: R = 2000 / (I - 0.04 A)).
 - `R_UV1 = 1 MΩ 1%` from VBUS_PROT to EN/UVLO.
 - `R_UV2 = 383 kΩ 1%` from EN/UVLO to GND → ~4.33 V UVLO threshold.
 - `C_DVDT1 = 10 nF` from dVdt to GND → inrush limiting.
 - `FLT` (pin 5) and `ILM` left open with DNP test pad (`TP_FLT1`) for future use. No MCU pin is allocated.
 
-The eFuse is now functional as documented. Its latch-off behavior matches the 600 mA claim.
+The eFuse is now functional as documented. Its latch-off behavior matches the 1.04 A claim.
 
 ### 6.11 Logic buck — SY8088AAC
 
@@ -819,7 +819,7 @@ The eFuse is now functional as documented. Its latch-off behavior matches the 60
 
 | Ref | Part | Function |
 | :--- | :--- | :--- |
-| D_ANT1 | SMAJ15A (SMA) | Bidirectional TVS, antenna to GND. 400 W pulsed, ~3.3 W continuous. |
+| D_ANT1 | PESD24VF1BL (SOD-882) | Bidirectional ESD diode, antenna to GND. 24 V standoff, 0.3 pF, 10 kV contact. |
 | C_DC1 | 10 nF C0G (1206) | Series DC block at antenna port. Xc = 1.1 Ω at 14 MHz, 2.3 Ω at 7 MHz. |
 
 ### 6.17 BLE + USB — BLE2U-C-ANT
@@ -994,7 +994,7 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `D_VBUS_TVS1` | SMAJ15A | `SMA` | `C19077535` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_CC_ESD1` | USBLC6-2SC6 | `SOT-23-6` | `C7519` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_USB_ESD1` | AOZ8804ADI (D+/D-) | `DFN-10` | `C21713871` | All (`ja2gqp_pure` + `unified_cell`) |
-| `D_ANT1` | SMAJ15A (antenna TVS) | `SMA` | `C19077535` | All (`ja2gqp_pure` + `unified_cell`) |
+| `D_ANT1` | PESD24VF1BL (antenna ESD) | `SOD-882` | `C2443373` | All (`ja2gqp_pure` + `unified_cell`) |
 | `Q_TX1` | IRLML6344 | `SOT-23` | `C53550` | All (`ja2gqp_pure` + `unified_cell`) |
 | `Q_TX2` | IRLML6344 | `SOT-23` | `C53550` | All (`ja2gqp_pure` + `unified_cell`) |
 | `Q_RX1` | IRLML6344 | `SOT-23` | `C53550` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1006,8 +1006,8 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `D_RX1` | BAT54 | `SOT-23` | `C37704` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_RX2` | BAT54 | `SOT-23` | `C37704` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_UART1` | BAT54 (UART wired-AND) | `SOT-23` | `C37704` | All (`ja2gqp_pure` + `unified_cell`) |
-| `D_G_TX1` | BAT54 (TX gate fast turn-off) | `SOT-23` | `C37704` | All (`ja2gqp_pure` + `unified_cell`) |
-| `D_G_RX1` | BAT54 (RX gate fast turn-off) | `SOT-23` | `C37704` | All (`ja2gqp_pure` + `unified_cell`) |
+| `Q_TXDRV1` | MMBT3906 (TX gate driver) | `SOT-23` | `C2143` | All (`ja2gqp_pure` + `unified_cell`) |
+| `Q_RXDRV1` | MMBT3906 (RX gate driver) | `SOT-23` | `C2143` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_LED_PWR1` | Green 0805 | `0805` | `C2297` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_LED_TX1` | Red 0805 | `0805` | `C84256` | All (`ja2gqp_pure` + `unified_cell`) |
 | `D_LED_RX1` | Green 0805 | `0805` | `C2297` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1051,8 +1051,8 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `R_CC1` | 5.1k | `0402` | `C25905` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_CC2` | 5.1k | `0402` | `C25905` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_PD_TR1` | 100k | `0402` | `C25741` | All (`ja2gqp_pure` + `unified_cell`) |
-| `R_G_TX1` | 100R (gate turn-on RC) | `0402` | `C25076` | All (`ja2gqp_pure` + `unified_cell`) |
-| `R_G_RX1` | 100R (gate turn-on RC) | `0402` | `C25076` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_G_TX1` | 4.7k (gate, RF isolation) | `0402` | `C25900` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_G_RX1` | 4.7k (gate, RF isolation) | `0402` | `C25900` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_G_PA1` | 10R | `0402` | `C25077` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_PENV1` | 1k | `0402` | `C11702` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_PENV1` | 100nF | `0402` | `C1525` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1068,7 +1068,7 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `R_AUD_L1` | 4.7R | `0402` | `C2906942` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_AUD_R1` | 4.7R | `0402` | `C2906942` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_OCP1` | 100k | `0402` | `C25741` | All (`ja2gqp_pure` + `unified_cell`) |
-| `R_OCP2` | 1k | `0402` | `C11702` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_OCP2` | 2.7k 1% | `0402` | `C25885` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_DD1` | 10k | `0402` | `C25744` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_DA1` | 1k | `0402` | `C11702` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_BIAS_MIC1` | 2.2k | `0402` | `C25879` | All (`ja2gqp_pure` + `unified_cell`) |
@@ -1084,14 +1084,14 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 | `R_SEL_SERIES1` | 1k | `0402` | `C11702` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_BLE_UART1` | 1k (UART contention limit) | `0402` | `C11702` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_BLE_UART2` | 0R | `0402` | `C17168` | All (`ja2gqp_pure` + `unified_cell`) |
-| `R_ILIM1` | 9.53k 1% (U_EFUSE1 limit) | `0402` | `C966714` | All (`ja2gqp_pure` + `unified_cell`) |
+| `R_ILIM1` | 2k 1% (U_EFUSE1 limit) | `0402` | `C4109` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_UV1` | 1M 1% (U_EFUSE1 UVLO top) | `0402` | `C26083` | All (`ja2gqp_pure` + `unified_cell`) |
 | `R_UV2` | 383k 1% (U_EFUSE1 UVLO bot) | `0402` | `C45993` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_DVDT1` | 10nF (U_EFUSE1 dVdt) | `0402` | `C15195` | All (`ja2gqp_pure` + `unified_cell`) |
 
 **Notes on `R_SHUNT1`:** 50 mΩ 1% 2512 current-sense resistor. LCSC C346860 verified (3 W, 50 mΩ, ±1%, 2512).
 
-**Notes on `R_ILIM1`:** the 9.53 kΩ 1% thin-film part. LCSC C2493365 is a 0.1% Stackpole in the same value; any 1% 0402 at 9.53 kΩ works for the ILIM function.
+**Notes on `R_ILIM1`:** any 2 kΩ 1% 0402 works. The datasheet allows 487 Ω to 5 kΩ.
 
 **Notes on `R_UV2`:** 387 kΩ 1% 0402 is a standard value; search LCSC by exact value. The nearest standard alternatives are 383 kΩ or 392 kΩ, but 387 kΩ is required for a 4.3 V UVLO threshold and is available in 0402 1%.
 
@@ -1164,14 +1164,14 @@ The TX total of ~368 mA is **under the USB-C default of 500 mA by construction**
 
 | Designator | Comment | Footprint | LCSC Part # | Build |
 | :--- | :--- | :--- | :--- | :--- |
-| `C_LPF_S1` | 27pF C0G (JA2GQP C1) | `1206` | `C696897` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_LPF_P1` | 5-30pF trimmer (JA2GQP C1 trim) | `3x3mm SMD` | `C2988749` | All (`ja2gqp_pure` + `unified_cell`) |
-| `L_LPF_S2` | 68nH (JA2GQP L1) | `1812` | `C22416540` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_LPF_P2` | 430pF C0G (JA2GQP C2) | `0805` | `C3899545` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_LPF_S3` | 910pF C0G (JA2GQP C3) | `0603` | `C3037659` | All (`ja2gqp_pure` + `unified_cell`) |
-| `L_LPF_S4` | 270nH (JA2GQP L2) | `1812` | `C52259871` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_LPF_P4` | 47pF C0G (JA2GQP C4) | `1206` | `C50338575` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_LPF_S5` | 360pF C0G (JA2GQP C5) | `0805` | `C327150` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_LPF_S1` | 4.7pF C0G (JA2GQP C1) | `0805` | `C519993` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_LPF_P1` | 5.5 to 30pF trimmer (JA2GQP C1 trim) | `4.5x3.2mm SMD` | `C3273397` | All (`ja2gqp_pure` + `unified_cell`) |
+| `L_LPF_S2` | 100nH (JA2GQP L1) | `1812` | `C52259866` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_LPF_P2` | 300pF C0G (JA2GQP C2) | `0805` | `C541567` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_LPF_S3` | 820pF C0G (JA2GQP C3) | `0805` | `C309484` | All (`ja2gqp_pure` + `unified_cell`) |
+| `L_LPF_S4` | 330nH (JA2GQP L2) | `1812` | `C52259872` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_LPF_P4` | 36pF C0G (JA2GQP C4) | `0603` | `C519492` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_LPF_S5` | 220pF C0G (JA2GQP C5) | `0805` | `C541563` | All (`ja2gqp_pure` + `unified_cell`) |
 | `L_LPF_S1` | 0R jumper / LSn1 | `1812` | `C2907555` | `unified_cell` only |
 | `L_LPF_S3` | 0R jumper / LSn3 | `1812` | `C2907555` | `unified_cell` only |
 | `L_LPF_S5` | 0R jumper / LSn5 | `1812` | `C2907555` | `unified_cell` only |
@@ -1182,20 +1182,20 @@ The designator convention in Rev 40M/40N matches the netlist (`C_LPF_S1`, `L_LPF
 
 | Designator | Comment | Footprint | LCSC Part # | Build |
 | :--- | :--- | :--- | :--- | :--- |
-| `C_BPF1` | 1.5nF C0G (20m) / 3.0nF (40m) | `1206` | `C42371689` | All (`ja2gqp_pure` + `unified_cell`) |
-| `L_BPF1` | 82nH (20m) / 180nH (40m) | `1812` | `C19191668` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_BPF2` | 1.5nF C0G (20m) / 3.0nF (40m) | `1206` | `C42371689` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_BPF1` | 360pF C0G (20m) / 680pF (40m) | `0805` | `C327150` | All (`ja2gqp_pure` + `unified_cell`) |
+| `L_BPF1` | 390nH (20m) / 680nH (40m) | `1812` | `C52259873` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_BPF2` | 360pF C0G (20m) / 680pF (40m) | `0805` | `C327150` | All (`ja2gqp_pure` + `unified_cell`) |
 
 ### 8.7 Class-E tank
 
 | Designator | Comment | Footprint | LCSC Part # | Build |
 | :--- | :--- | :--- | :--- | :--- |
-| `C_TANK_EXT1` | 240pF C0G (20m) / +270pF (40m) | `0805` | `C520005` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_TANK_TRIM1` | 5-30pF trimmer | `3x3mm SMD` | `C2988749` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_TANK_EXT1` | 47pF 100V + 180pF 100V C0G (20m) / +270pF (40m) | `0805` | `C527195` + `C527205` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_TANK_TRIM1` | 5.5 to 30pF trimmer | `4.5x3.2mm SMD` | `C3273397` | All (`ja2gqp_pure` + `unified_cell`) |
 | `C_BLK1` | 10nF C0G DC block | `1206` | `C97928` | All (`ja2gqp_pure` + `unified_cell`) |
-| `L_MATCH1` | 150nH (20m) / +150nH (40m) | `1812` | `C49241325` | All (`ja2gqp_pure` + `unified_cell`) |
-| `L_MATCH2` | 220nH (20m) / +220nH (40m) | `1812` | `C52259870` | All (`ja2gqp_pure` + `unified_cell`) |
-| `C_MATCH1` | 560pF C0G (20m) / +510pF (40m) | `1206` | `C17338043` | All (`ja2gqp_pure` + `unified_cell`) |
+| `L_MATCH1` | 120nH ±2% (20m) / +120nH (40m) | `1812` | `C20417022` | All (`ja2gqp_pure` + `unified_cell`) |
+| `L_MATCH2` | 270nH (20m) / +270nH (40m) | `1812` | `C52259871` | All (`ja2gqp_pure` + `unified_cell`) |
+| `C_MATCH1` | 510pF C0G (20m) / +510pF (40m) | `0805` | `C309486` | All (`ja2gqp_pure` + `unified_cell`) |
 | `L_CHOKE1` | 10uH RF choke | `1812` | `C2928632` | All (`ja2gqp_pure` + `unified_cell`) |
 
 ### 8.8 V1 adapter BOM
@@ -1206,39 +1206,39 @@ See §4.5 for the full table of adapters and sockets.
 
 ## §9 RF VALUES
 
-**Authoritative source:** `Unified.py` (`T1_A` joint discrete ZVS+ZDS Class-E PA with `0.10 Ω` IRLML6344 T/R switch loss, `DBL_LC` conservative `2.8 nH` LPF, resonated C-L-C RX BPF, and `Opt. single (any)` RX audio chain).
+**Authoritative source:** `Unified.py` (`T2_A` joint discrete ZVS+ZDS Class-E PA with `0.10 Ω` IRLML6344 T/R switch loss, `DBL_LC` conservative `2.8 nH` LPF, resonated C-L-C RX BPF, and `Opt. single (any)` RX audio chain).
 
 ### 9.1 Class-E optimum load
 
-Closed-form Sokal gives `R_opt = 8.22 Ω` for idealized constant `C_oss` and lossless inductors. Joint 20m/40m discrete ZVS+ZDS optimization in `Unified.py` (`T1_A`) includes nonlinear EPC2037 `C_oss(V_DS)`, `R_on(75 °C) = 0.52 Ω`, board stray (`2.5 pF`), finite inductor `Q` (`Q_{L,match1} = 60`, `Q_{L,match2} = 45`), and the `0.10 Ω` T/R switch pair (`R_TR_PAIR`), converging to **`R_opt = 7.83 Ω`** (`7.8259 Ω`).
+Closed-form Sokal gives `R_opt = 8.22 Ω` for idealized constant `C_oss` and lossless inductors. Joint 20m/40m discrete ZVS+ZDS optimization in `Unified.py` (`T1_A`) includes nonlinear EPC2037 `C_oss(V_DS)`, `R_on(75 °C) = 0.52 Ω`, board stray (`2.5 pF`), finite inductor `Q` (`Q_{L,match1} = 60`, `Q_{L,match2} = 45`), and the `0.10 Ω` T/R switch pair (`R_TR_PAIR`), converging near 8 Ω. The board uses `T2_A`: `R_opt` locked to **`8.00 Ω`**, one set of parts for `4.85 V` (5 V USB) and `8.4 V` (9 V USB) at the PA.
 
 ### 9.2 Per-band values (Authoritative: `Unified.py`)
 
-**Class-E tank (`T1_A` joint discrete ZVS+ZDS, `R_opt = 7.83 Ω`):**
+**Class-E tank (`T2_A` joint discrete ZVS+ZDS, `R_opt = 8.00 Ω`):**
 
 | Component | 20 m (`14.175 MHz` Base) | 40 m (`7.10 MHz` Add-On) | 40 m Total |
 | :--- | :--- | :--- | :--- |
-| `C_TANK_EXT1` | `240 pF` (`+ 18 pF` trim mid) | `+270 pF` parallel on DNP pad | `528 pF` (`+ 2.5 pF` stray) |
-| `L_MATCH1` | `150 nH` | `+150 nH` series (remove `0R`) | `300 nH` |
-| `L_MATCH2` | `220 nH` | `+220 nH` series (remove `0R`) | `440 nH` |
-| `C_MATCH1` | `560 pF` | `+510 pF` parallel on DNP pad | `1070 pF` |
+| `C_TANK_EXT1` | `47 pF + 180 pF` (`+ 18 pF` trim mid) | `+270 pF` parallel on DNP pad | `515 pF` (with trim, `+ 2.5 pF` stray) |
+| `L_MATCH1` | `120 nH` | `+120 nH` series (remove `0R`) | `240 nH` |
+| `L_MATCH2` | `270 nH` | `+270 nH` series (remove `0R`) | `540 nH` |
+| `C_MATCH1` | `510 pF` | `+510 pF` parallel on DNP pad | `1020 pF` |
 
 **Simulated PA operating points (`Unified.py`, including `R_TR_PAIR = 0.10 Ω`):**
-- **20 m (`T1_A_20m`):** `V_turnon = -215 mV` (soft ZVS), `V_pk = 17.11 V`, `i_sw_pk = 0.672 A` (`< 1.7 A` limit), `I_DC = 234.8 mA`, `P_load = 988.3 mW` (`0.99 W`), `η_sys = 86.17%`.
-- **40 m (`T1_A_40m`):** `V_turnon = -65 mV` (soft ZVS), `V_pk = 17.26 V`, `i_sw_pk = 0.716 A`, `I_DC = 257.8 mA`, `P_load = 1082.1 mW` (`1.08 W`), `η_sys = 86.25%`.
-- **Worst-case PA harmonics (`2f0..5f0`):** `[-16.77, -32.63, -40.53, -47.64] dBc`.
+- **20 m (`T2_A_20m`):** `V_turnon = -144 mV` (soft ZVS), `V_pk = 17.14 V`, `i_sw_pk = 0.673 A` (`< 1.7 A` limit), `I_DC = 241 mA`, `P_load = 985.5 mW` (`2.97 W` at `8.4 V`: `V_pk = 29.9 V`, `i_sw_pk = 1.17 A`), `η_sys = 83.79%`.
+- **40 m (`T2_A_40m`):** `V_turnon = -51 mV` (soft ZVS), `V_pk = 16.90 V`, `i_sw_pk = 0.664 A`, `I_DC = 235 mA`, `P_load = 964.0 mW` (`2.90 W` at `8.4 V`: `V_pk = 29.4 V`, `i_sw_pk = 1.15 A`), `η_sys = 84.16%`.
+- **Worst-case PA harmonics (`2f0..5f0`):** `[-16.97, -32.68, -40.88, -47.84] dBc`.
 
 **JA2GQP universal cells (`DBL_LC_conservative_JA2GQP_MR_1C` — default, 2 inductor reels):**
 
 | Component | 20 m (`14.175 MHz`) | 40 m (`7.10 MHz` 2× Add-On) | Cell |
 | :--- | :--- | :--- | :--- |
-| `C1` | `27 pF` (`+ 18 pF` trim mid) | `‖ +27 pF` | `C_LPF_S1` |
-| `L1` | `68 nH` | `+68 nH` series | `L_LPF_S2` |
-| `C2` | `430 pF` | `‖ +430 pF` | `C_LPF_P2` |
-| `C3` | `910 pF` | `‖ +910 pF` | `C_LPF_S3` |
-| `L2` | `270 nH` | `+270 nH` series | `L_LPF_S4` |
-| `C4` | `47 pF` | `‖ +47 pF` | `C_LPF_P4` |
-| `C5` | `360 pF` | `‖ +360 pF` | `C_LPF_S5` |
+| `C1` | `4.7 pF` (`+ 18 pF` trim mid) | `‖ +4.7 pF` | `C_LPF_S1` |
+| `L1` | `100 nH` | `+100 nH` series | `L_LPF_S2` |
+| `C2` | `300 pF` | `‖ +300 pF` | `C_LPF_P2` |
+| `C3` | `820 pF` | `‖ +820 pF` | `C_LPF_S3` |
+| `L2` | `330 nH` | `+330 nH` series | `L_LPF_S4` |
+| `C4` | `36 pF` | `‖ +36 pF` | `C_LPF_P4` |
+| `C5` | `220 pF` | `‖ +220 pF` | `C_LPF_S5` |
 
 **4Element universal cells (`DBL_LC_conservative_4Element_1R_1C` — 1 inductor reel alternative):**
 
@@ -1249,7 +1249,7 @@ Closed-form Sokal gives `R_opt = 8.22 Ω` for idealized constant `C_oss` and los
 | `C2` | `200 pF` | `‖ +200 pF` | `C_LPF_P2` |
 | `C3` | `560 pF` | `‖ +560 pF` | `C_LPF_S3` |
 
-**RX BPF (Resonated Equal-Reactance C-L-C T-network):** `C_BPF1 = 1.5 nF / 3.0 nF`, `L_BPF1 = 82 nH / 180 nH`, `C_BPF2 = 1.5 nF / 3.0 nF` (20m / 40m; `S21 = -0.17 dB / -0.18 dB`, `|Zout| = 6.75 Ω / 8.08 Ω`).
+**RX BPF (Resonated Equal-Reactance C-L-C T-network):** `C_BPF1 = 360 pF / 680 pF`, `L_BPF1 = 390 nH / 680 nH`, `C_BPF2 = 360 pF / 680 pF` (20m / 40m; `S21 = -0.44 dB / -0.55 dB`, `|Zout| = 127.85 Ω / 100.56 Ω`).
 
 **Tayloe caps:** `2.2 nF` C0G ±1% per branch (20m) / `+2.2 nF` parallel per branch = `4.4 nF` total (40m).
 
@@ -1257,12 +1257,12 @@ Closed-form Sokal gives `R_opt = 8.22 Ω` for idealized constant `C_oss` and los
 
 | Topology (`DBL_LC`) | Band | Nom `S11` | Nom `S21` | Nom FCC Margin | MC WC FCC Margin | Reels |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **JA2GQP_MR_1C (Default)** | 20 m | `-30.35 dB` | `-0.268 dB` | **`+26.4 dB`** | **`+18.8 dB`** | 2 |
-| **JA2GQP_MR_1C (Default)** | 40 m | `-30.08 dB` | `-0.347 dB` | **`+20.9 dB`** | **`+15.5 dB`** | 2 |
+| **JA2GQP_MR_1C (Default)** | 20 m | `-22.34 dB` | `-0.312 dB` | **`+22.6 dB`** | **`+21.5 dB`** | 2 |
+| **JA2GQP_MR_1C (Default)** | 40 m | `-23.19 dB` | `-0.392 dB` | **`+24.5 dB`** | **`+17.7 dB`** | 2 |
 | **4Element_1R_1C (1-Reel)** | 20 m | `-25.56 dB` | `-0.270 dB` | `+8.0 dB` | `+7.5 dB` | 1 |
 | **4Element_1R_1C (1-Reel)** | 40 m | `-27.70 dB` | `-0.339 dB` | `+7.9 dB` | `+7.4 dB` | 1 |
 
-**Default for V4: `JA2GQP_MR_1C` at both bands** — `+18.8 dB` (20m) and `+15.5 dB` (40m) worst-case Monte Carlo margin under conservative `2.8 nH` parasitics.
+**Default for V4: `JA2GQP_MR_1C` at both bands** — `+21.5 dB` (20m) and `+17.7 dB` (40m) worst-case Monte Carlo margin under conservative `2.8 nH` parasitics.
 
 ## §10 PA PROTECTION
 
@@ -1289,7 +1289,7 @@ Closed-form Sokal gives `R_opt = 8.22 Ω` for idealized constant `C_oss` and los
 
 **The protection philosophy:** items 1–2 are the primary protection. They are entirely in hardware, with no firmware in the fast path. Items 3–5 are backups. There is no sacrificial part.
 
-**The TLV3201 is a hard-fault backstop only.** Its 614 mA threshold (from 50 mΩ × 30.69 mV reference at R_OCP2 = 1 kΩ) is meant to catch the load-collapse case (3–5 A), **not** normal Class-E switching peaks. `Unified.py` (`T1_A`) gives `i_sw peak = 672–716 mA` for the internal switch current, but that current does not flow through the OCP sense node unfiltered at the timescale the comparator sees. The TLV3201 sees the DC input return, not the commutation pulse. The 614 mA threshold is appropriate for its role. If V1 or V4 bring-up shows false trips on the actual PA, either raise `R_OCP2` (e.g., to 2 kΩ → ~1.2 A) or add a small RC at `U_OCP_CMP1.IN+`; this is a bring-up adjustment, not a design defect.
+**The TLV3201 is a hard-fault backstop only.** Its 1.6 A threshold (81.5 mV reference across 50 mΩ, R_OCP2 = 2.7 kΩ) is meant to catch the load-collapse case (3–5 A), **not** normal Class-E switching peaks. `Unified.py` (`T2_A`) gives drain peaks of 0.67 A at 5 V USB and 1.17 A at 9 V USB. They do flow through the shunt, so 100 Ω + 1 nF at `U_OCP_CMP1.IN+` smooths them below the threshold.
 
 ### 10.3 Q_KILL1 gate-kill
 
@@ -1329,7 +1329,7 @@ Before ordering, confirm these parts are in stock at LCSC:
 | SMAJ15A (D_VBUS_TVS1, D_ANT1) | C20166248 | Confirm |
 | **CUI SJ-43516-SMT-TR** | **C4992780** | **Confirmed** |
 | **R_SHUNT1 (50mΩ 1% 2512)** | **C346860** | **Confirmed** |
-| R_ILIM1 (9.53k 1% 0402) | C2493365 | Confirm |
+| R_ILIM1 (2k 1% 0402) | C4109 | Confirm |
 | R_UV2 (383k 1% 0402) | Resolved | Standard E96 1% in stock |
 
 ### 11.3 Assembly
@@ -1348,12 +1348,12 @@ Indicative (2 boards ~$196, 5 boards ~$295, 10 boards ~$460).
 
 ### 11.5 Single-source-of-truth (SSOT) build pipeline
 
-The unified design TOMLs (`src/trx_v4_base.toml` extended by `src/trx_v4_ja2gqp_pure.toml` and `src/trx_v4_unified_cell.toml`) on disk are the **authoritative Single Source of Truth (SSOT)** for all manufacturing outputs (with `§8` rendered from them for human readability):
+The unified design modules (`src/trx_v4_base.py` extended by `src/trx_v4_ja2gqp_pure.py` and `src/trx_v4_unified_cell.py`) on disk are the **authoritative Single Source of Truth (SSOT)** for all manufacturing outputs (with `§8` rendered from them for human readability):
 
 - `make ja2gqp_pure` (`JA2GQP`-only build → `generated_ja2gqp_pure/`) and `make unified_cell` (`JA2GQP` + `4Element` universal-cell build → `generated_unified_cell/`)
-- `uv run python3 tools/generate_kicad_sch.py --design src/trx_v4_<variant>.toml --out-dir generated_<variant>` → `generated_<variant>/TRX_V4.kicad_sch` + `TRX_V4.kicad_pro`
-- `uv run python3 tools/generate_kicad_pcb.py --design src/trx_v4_<variant>.toml --out-board generated_<variant>/TRX_V4_staged.kicad_pcb` → `generated_<variant>/TRX_V4_staged.kicad_pcb` (85.6×54.0 mm 4-layer stackup with KiCad library footprints)
-- `uv run python3 tools/autoplace_pcbnew.py --in-board generated_<variant>/TRX_V4_staged.kicad_pcb --out-board generated_<variant>/TRX_V4_placed.kicad_pcb --design src/trx_v4_<variant>.toml` → deterministic SLSQP + MILP functional-zone placement ready for Freerouting (`Specctra DSN`)
+- `uv run python3 tools/generate_kicad_sch.py --design src/trx_v4_<variant>.py --out-dir generated_<variant>` → `generated_<variant>/TRX_V4.kicad_sch` + `TRX_V4.kicad_pro`
+- `uv run python3 tools/generate_kicad_pcb.py --design src/trx_v4_<variant>.py --out-board generated_<variant>/TRX_V4_staged.kicad_pcb` → `generated_<variant>/TRX_V4_staged.kicad_pcb` (85.6×54.0 mm 4-layer stackup with KiCad library footprints)
+- `uv run python3 tools/autoplace_pcbnew.py --in-board generated_<variant>/TRX_V4_staged.kicad_pcb --out-board generated_<variant>/TRX_V4_placed.kicad_pcb --design src/trx_v4_<variant>.py` → deterministic SLSQP + MILP functional-zone placement ready for Freerouting (`Specctra DSN`)
 
 
 ### 11.6 JLCPCB Fabrication Stackup & 50 Ω Microstrip Rules
@@ -1369,10 +1369,10 @@ The unified design TOMLs (`src/trx_v4_base.toml` extended by `src/trx_v4_ja2gqp_
 ### 11.7 JLCPCB PCBA Ordering & Release Verification
 
 - **Board & Finish:** 4-layer `85.6 × 54.0 mm`, `1.6 mm` thickness, stackup `JLC04161H-7628`, **ENIG** surface finish (recommended for `U_PA1` `0.4 mm` BGA-4 and `U_MCU1` `0.5 mm` QFN-48).
-- **PCBA Side & Files:** **Both Sides** assembly using `generated_<variant>/jlcpcb_out/` (Gerbers + `TRX_V4.drl`), `src/trx_v4_<variant>.toml` (`186` parts / `184` CPL placed for `ja2gqp_pure`; `189` parts / `187` CPL placed for `unified_cell`; `TP_BOOT0`/`TP_FLT1` bare pads excluded).
+- **PCBA Side & Files:** **Both Sides** assembly using `generated_<variant>/jlcpcb_out/` (Gerbers + `TRX_V4.drl`), `src/trx_v4_<variant>.py` (`186` parts / `184` CPL placed for `ja2gqp_pure`; `189` parts / `187` CPL placed for `unified_cell`; `TP_BOOT0`/`TP_FLT1` bare pads excluded).
 - **THT & Specialty Parts:** `J_SWD1` (`C54570405`), `J_UART1` (`C49257`), `J_UI1` (`C37208`), and horizontal `J_KEY1` (`CUI SJ-3524-SMT-TR`, `C4992780`) include verified LCSC codes for JLCPCB wave soldering; confirm `1812` RF inductors (`L_MATCH1`, `L_MATCH2`, `L_CHOKE1`, `L_LPF_S2`, `L_LPF_S4`, `L_BPF1`) in JLCPCB's BOM matcher.
 - **JLCPCB Global Sourcing (Single-Run Turnkey Assembly):** All Basic/Extended parts are in LCSC warehouse stock; select **Global Sourcing** inside JLCPCB's BOM Matcher for `U_MCU1` (`STM32U375CEU6`, `C45338530`), `U_PA1` (`EPC2037`, `C5362207`), and `U_BLE1` (`BLE2U-C-ANT`, `C9900146207`, or LCSC pre-order / `CH9143` `C2887252`) so JLCPCB procures, machine-places, X-ray inspects, and ships all 5 assembled boards in a single combined PCBA run without consignment shipping.
-- **Pre-Checkout Gate:** `python3 tools/check_jlcpcb_package.py generated_<variant> src/trx_v4_<variant>.toml` passes with **0 DRC errors** and **0 unconnected pads**; verify pin-1 orientation on `U_MCU1`–`U_USB_MUX1`, `J_USB1`, `J_TRRS1`, `J_OLED1`, and `D_VBUS_TVS1`–`D_USB_ESD1` in JLCPCB's 3D viewer before checkout.
+- **Pre-Checkout Gate:** `python3 tools/check_jlcpcb_package.py generated_<variant> src/trx_v4_<variant>.py` passes with **0 DRC errors** and **0 unconnected pads**; verify pin-1 orientation on `U_MCU1`–`U_USB_MUX1`, `J_USB1`, `J_TRRS1`, `J_OLED1`, and `D_VBUS_TVS1`–`D_USB_ESD1` in JLCPCB's 3D viewer before checkout.
 
 ## §12 REFERENCES
 
@@ -1530,12 +1530,12 @@ One MCU UART (`USART1`: `PA9` TX, `PA10` RX) is shared across USB (`U_BLE1` CH91
 | LPF | Universal cell chain (5 cells: JA2GQP / 4Element) |
 | RX BPF | 7.83 Ω C-L-C T |
 | Anti-alias | OPA2320, 66.5 dB @ 188 kHz |
-| Antenna ESD | SMAJ15A |
+| Antenna ESD | PESD24VF1BL |
 | Antenna DC block | 10 nF C0G |
 | Coupler | Deferred |
 | Logic buck | SY8088AAC |
 | Envelope modulator | TLV62569 + R_FB_TOP1/R_FB_BOT1/R_ENV1 |
-| VBUS protection | TPS259535 (R_ILIM1=9.53k, UVLO 1M/387k, dVdt 10nF) |
+| VBUS protection | TPS259535 (R_ILIM1=2k, UVLO 1M/387k, dVdt 10nF) |
 | Bypass caps | 40+ locations |
 | Mounting holes | 4× M3 |
 | Board outline | 85.6×54.0 mm (ID-1 EC-card) |
@@ -1582,7 +1582,7 @@ The EPC2037 is rated 100 V. Margin is 100 / 17.26 = 5.8×. In the open-load faul
 I_{DC} = 235\text{–}258\ \text{mA},\ i_{sw}\ \text{peak} = 672\text{–}716\ \text{mA}
 \]
 
-The `i_sw peak` of 672–716 mA is the internal switch current during commutation. It does **not** flow through the OCP sense node (`R_SHUNT1`) unfiltered at the timescale the TLV3201 sees. The TLV3201 hard-fault backstop (§10.2) sees the DC input return, not the commutation pulse. The 614 mA OCP threshold is appropriate for its role.
+The `i_sw peak` of 0.67 A (5 V USB) to 1.17 A (9 V USB) stays below the 1.6 A OCP threshold; see §10.2.
 
 ### 17.4 Efficiency vs R_on (ODE)
 
@@ -1686,7 +1686,7 @@ Series-only: 0.105 dB. System: ~0.5 dB.
 | Tank keep-out | No traces under L_tank/C_tank |
 | USB | L_FB1 on VBUS; CM choke on D+/D− if cable long |
 | BLE antenna | Away from USB entry |
-| MOSFET T/R gate traces | Away from RF paths; 100 Ω + BAT54 asymmetric RC-diode break-before-make gate drive |
+| MOSFET T/R gate traces | Away from RF paths; floating gates with PNP drivers |
 | I/Q baseband symmetry (`≤ 192 kHz`) | Keep `U_AA_OPAMP1` high-Z inputs (`N_I_OPA`, `N_I_MINUS`, `N_Q_OPA`, `N_Q_MINUS`) short and symmetric over `L2 GND` for equal stray capacitance; keep same-reel `C_tay` tight at `U_TAYLOE1` (length matching not needed at `192 kHz`) |
 | Through-hole connector keepout | `L1` (`F.Cu`) parts must clear `L4` (`B.Cu`) through-hole pins/shield tabs (`J_USB1`, `J_TRRS1`, `J_SWD1`, `J_UART1`, `J_UI1`, `J_KEY1`) across all layers |
 
@@ -1734,7 +1734,7 @@ Because `J_TRRS1` (Headset/Audio) and `J_KEY1` (CW Key) both use identical `CUI 
 | TLV3201 | 40 ns |
 | TLV62569 | SOT-23-5 |
 | SY8088AAC | SOT-23-5, 1.0 A (`C79313`) |
-| TPS259535 | WSON-8, 600 mA |
+| TPS259535 | WSON-8, 1.04 A |
 | SMAJ15A | SMA, shunt TVS |
 | AOZ8804ADI | DFN-10, shunt TVS |
 | CH9143 | BLE/UART/USB |
@@ -1743,7 +1743,7 @@ Because `J_TRRS1` (Headset/Audio) and `J_KEY1` (CW Key) both use identical `CUI 
 | TS3USB221 | DFN-10, USB mux |
 | **CUI SJ-43516-SMT-TR** | **TRRS jack, C4992780** |
 | **R_SHUNT1 (OCP shunt)** | **50 mΩ 1% 2512, C346860** |
-| **R_ILIM1** | **9.53 kΩ 1% 0402, C2493365 candidate (0.1% part; any 1% works)** |
+| **R_ILIM1** | **2 kΩ 1% 0402, C4109** |
 
 ### 20.2 Considered and rejected
 
@@ -1803,7 +1803,7 @@ WSPR-15, FST4W-900/-1800 (require TCXO). DMR, D-STAR, YSF, P25 (not HF). VARA HF
 | I/Q DC offset hardware trim | Differential I/Q cancels most zero-IF DC offset. |
 | I/Q gain balance hardware trim | Software calibration reaches 60 dB. |
 | Shield cans for PA and PLL | 14 MHz wavelength = 21 m. Conducted paths handled by §18. |
-| Hardware TX timeout watchdog | TPS259535 faults at 600 mA. |
+| Hardware TX timeout watchdog | TPS259535 faults at 1.04 A. |
 
 ### 22.4 Rejected component choices
 
@@ -1895,7 +1895,7 @@ SWD, UART, USB, I²C, I/Q, TRRS, Key jack, OLED, VREF.
 - Mic bias and PDM path verification
 - CW FSK keying verification
 - **Envelope feedback verification:** inverted PWM 100% duty → VPA ≈ 0.05 V; 0% duty → VPA ≈ 4.82 V. If this does not track, the R_FB_TOP1/R_FB_BOT1/R_ENV1 network is wrong.
-- **U_EFUSE1 eFuse verification:** 600 mA latch-off, UVLO at ~4.3 V, dVdt-limited inrush.
+- **U_EFUSE1 eFuse verification:** 1.04 A latch-off, UVLO at ~4.3 V, dVdt-limited inrush.
 - **U_USB_MUX1.SEL verification:** at TP_BOOT0 high, USB enumerates as MCU DFU; at TP_BOOT0 low, USB enumerates as BLE CDC.
 - FCC Part 97 compliance test plan
 
@@ -2030,7 +2030,7 @@ SWD, UART, USB, I²C, I/Q, TRRS, Key jack, OLED, VREF.
 
 # §29 NETWORK FILES — Complete
 
-The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.toml` and `src/trx_v4_unified_cell.toml`) are **authoritative for V4 connectivity** (`src/v1.net` is derived from V4 by prefix substitution). V1.net is generated from V4.net by prefix substitution. The two `.dot` files are block diagrams for human review only; they do not generate BOM or CPL.
+The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.py` and `src/trx_v4_unified_cell.py`) are **authoritative for V4 connectivity** (`src/v1.net` is derived from V4 by prefix substitution). V1.net is generated from V4.net by prefix substitution. The two `.dot` files are block diagrams for human review only; they do not generate BOM or CPL.
 
 ---
 
@@ -2038,7 +2038,7 @@ The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.toml` and `src/trx_
 
 | # | File | Purpose | Level | Authority |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | `src/trx_v4_ja2gqp_pure.toml` / `src/trx_v4_unified_cell.toml` | Production netlists on disk | pin-level | **Authoritative SSOT for V4 connectivity** |
+| 1 | `src/trx_v4_ja2gqp_pure.py` / `src/trx_v4_unified_cell.py` | Production netlists on disk | pin-level | **Authoritative SSOT for V4 connectivity** |
 | 2 | `src/v1.net` | Validation netlist | pin-level | Generated from V4.net |
 | 3 | `V4.dot` | Production block diagram | chip-level | Human review only |
 | 4 | `V1.dot` | Validation block diagram | chip-level | Human review only |
@@ -2053,7 +2053,7 @@ The pin-level netlist files on disk (`src/trx_v4_ja2gqp_pure.toml` and `src/trx_
 
 ## 29.2 V4.net — Complete Pin-Level Netlist
 
-*(Canonical V4 pin-level netlists extracted to `src/trx_v4_ja2gqp_pure.toml` and `src/trx_v4_unified_cell.toml`)*
+*(Canonical V4 pin-level netlists extracted to `src/trx_v4_ja2gqp_pure.py` and `src/trx_v4_unified_cell.py`)*
 
 ---
 

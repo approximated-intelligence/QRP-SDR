@@ -47,11 +47,8 @@ class LcscPatcher(ast.NodeTransformer):
 def _build_des_map() -> dict[str, str]:
     des_map: dict[str, str] = {}
     for dp in ssot.discover_designs():
-        if dp.is_file():
-            for des, info in ssot.load_design(dp).get("parts", {}).items():
-                cls_name = info.get("part") or info.get("class") or info.get("type")
-                if isinstance(cls_name, str):
-                    des_map[des] = cls_name
+        _, _, flat = ssot.library_board(data=ssot.load_design(dp), src_dir=dp.parent)
+        des_map.update({ref: str(info["part"]) for ref, info in flat.parts.items()})
     return des_map
 
 

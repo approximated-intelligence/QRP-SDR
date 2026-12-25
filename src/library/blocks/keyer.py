@@ -25,6 +25,7 @@ class J1(CONN_JACK_3_5_SJ43516):
     S = global_.GND.silkscreen("GND")
     R2 = global_.GND
     SW = DET
+    RS = global_.NC
 
 
 @description("dit paddle")

@@ -330,6 +330,26 @@ def add_plane_stitching_vias(
                     pcbnew.ToMM(rb.GetBottom()) + 0.5,
                 )
             )
+    for comp in board.GetFootprints():
+        body_c, body_in = (comp.GetPosition(), [])
+        for bp in comp.Pads() if len(comp.Pads()) >= 3 else ():
+            bq, bh = (bp.GetPosition(), max(bp.GetSize().x, bp.GetSize().y) / 2)
+            br = ((bq.x - body_c.x) ** 2 + (bq.y - body_c.y) ** 2) ** 0.5
+            if br > bh:
+                body_in.append(
+                    (
+                        body_c.x + (bq.x - body_c.x) * (1 - bh / br),
+                        body_c.y + (bq.y - body_c.y) * (1 - bh / br),
+                    )
+                )
+        if len(body_in) >= 3:
+            bxs, bys = (
+                [pcbnew.ToMM(int(t[0])) for t in body_in],
+                [pcbnew.ToMM(int(t[1])) for t in body_in],
+            )
+            blocked.append(
+                (min(bxs) - v_pad, min(bys) - v_pad, max(bxs) + v_pad, max(bys) + v_pad)
+            )
     blocked_pads = [(l, t, r, b, None) for l, t, r, b in blocked] + [
         (
             pcbnew.ToMM(p.GetBoundingBox().GetLeft()) - v_pad,
