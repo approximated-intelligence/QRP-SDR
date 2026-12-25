@@ -1,5 +1,5 @@
 LIBRARY := $(wildcard src/library/parts/*.py src/library/blocks/*.py)
-FREEROUTING ?= ./freerouting-2.6.0-linux-x64/bin/freerouting
+FREEROUTING ?= ./third_party/freerouting-2.6.0-linux-x64/bin/freerouting
 
 .PHONY: all kicad10-audit resolve-bom verify-bom spice-verify usb5v pd9v clean code-audit design-audit
 .SECONDARY:
